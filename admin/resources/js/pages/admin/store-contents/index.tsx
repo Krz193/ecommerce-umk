@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Copy, ExternalLink, Megaphone, Search } from 'lucide-react';
+import { Check, Copy, ExternalLink, Megaphone, Search } from 'lucide-react';
 import type { FormEvent} from 'react';
 import { useState } from 'react';
 import { ConfirmActionDialog } from '@/components/admin/confirm-action-dialog';
@@ -36,6 +36,14 @@ const PLATFORM_LABELS: Record<string, string> = {
     marketplace: 'Marketplace',
 };
 
+const CONTENT_TYPE_LABELS: Record<string, string> = {
+    banner: 'Banner Promosi',
+    promo: 'Promo Diskon / Penawaran',
+    storytelling: 'Storytelling UMK',
+    social: 'Konten Sosial',
+    educational: 'Materi Edukasi UMK',
+};
+
 function toSafeHttpUrl(rawUrl: string): string {
     const trimmed = rawUrl.trim();
 
@@ -49,6 +57,7 @@ export default function StoreContentsIndex({
     const [search, setSearch] = useState(filters.search || '');
     const [type, setType] = useState(filters.type || '');
     const [platform, setPlatform] = useState(filters.platform || '');
+    const [copiedId, setCopiedId] = useState<string | null>(null);
 
     function submitFilter(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -59,20 +68,32 @@ export default function StoreContentsIndex({
         );
     }
 
+    function handleCopyUrl(id: string, url: string) {
+        if (!navigator.clipboard) {
+            return;
+        }
+
+        void navigator.clipboard.writeText(url);
+        setCopiedId(id);
+        setTimeout(() => {
+            setCopiedId((current) => (current === id ? null : current));
+        }, 2000);
+    }
+
     function handleDelete(item: StoreContentRow) {
         router.delete(`/store-contents/${item.id}`);
     }
 
     return (
         <>
-            <Head title="Monitoring Konten & Engagement UMK" />
+            <Head title="Pantauan Konten & Promosi UMK" />
             <div className="flex flex-1 flex-col gap-4 p-4">
                 <div>
                     <h1 className="flex items-center gap-2 text-2xl font-semibold">
-                        <Megaphone className="h-6 w-6 text-primary" /> Monitoring Konten & Engagement UMK
+                        <Megaphone className="h-6 w-6 text-primary" /> Pantauan Konten &amp; Promosi UMK
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        Pantau link bukti upload konten eksternal dan performa engagement yang dicatat oleh Asisten UMK (Read-Only + Moderasi Hapus).
+                        Pantau bukti unggahan promosi media sosial dan capaian interaksi yang dicatat oleh Asisten UMK.
                     </p>
                 </div>
 
@@ -126,17 +147,17 @@ export default function StoreContentsIndex({
                                     <th className="pb-3 font-medium">Toko UMK & Asisten</th>
                                     <th className="pb-3 font-medium">Produk Terhubung</th>
                                     <th className="pb-3 font-medium">Tipe & Format</th>
-                                    <th className="pb-3 font-medium">Platform & Bukti Link</th>
-                                    <th className="pb-3 font-medium">Metrik Engagement</th>
+                                    <th className="pb-3 font-medium">Platform &amp; Bukti Link</th>
+                                    <th className="pb-3 font-medium">Capaian Interaksi</th>
                                     <th className="pb-3 font-medium">Tanggal Upload</th>
-                                    <th className="pb-3 text-right font-medium">Moderasi</th>
+                                    <th className="pb-3 text-right font-medium">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {contents.data.length === 0 ? (
                                     <tr>
                                         <td colSpan={8} className="py-6 text-center text-muted-foreground">
-                                            Belum ada konten eksternal yang dicatat oleh Asisten UMK.
+                                            Belum ada konten promosi yang dicatat oleh Asisten UMK.
                                         </td>
                                     </tr>
                                 ) : (
@@ -159,8 +180,8 @@ export default function StoreContentsIndex({
                                             <td className="py-3">{item.product_name || '-'}</td>
                                             <td className="py-3">
                                                 <div className="flex flex-col items-start gap-1">
-                                                    <span className="rounded bg-accent px-2 py-0.5 text-xs font-semibold capitalize">
-                                                        {item.content_type}
+                                                    <span className="rounded bg-accent px-2 py-0.5 text-xs font-semibold">
+                                                        {CONTENT_TYPE_LABELS[item.content_type] || item.content_type}
                                                     </span>
                                                     <span className="rounded bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
                                                         {FORMAT_LABELS[item.media_format || 'image'] || item.media_format}
@@ -186,10 +207,18 @@ export default function StoreContentsIndex({
                                                             </a>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => navigator.clipboard?.writeText(item.external_url || '')}
+                                                                onClick={() => handleCopyUrl(item.id, item.external_url || '')}
                                                                 className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent"
                                                             >
-                                                                <Copy className="h-3 w-3" /> Salin
+                                                                {copiedId === item.id ? (
+                                                                    <>
+                                                                        <Check className="h-3 w-3 text-emerald-600" /> Tersalin!
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <Copy className="h-3 w-3" /> Salin
+                                                                    </>
+                                                                )}
                                                             </button>
                                                         </div>
                                                     )}
@@ -197,18 +226,18 @@ export default function StoreContentsIndex({
                                             </td>
                                             <td className="py-3">
                                                 <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                                                    <span>Reach: <strong className="text-foreground">{item.reach_count ?? 0}</strong></span>
-                                                    <span>Likes: <strong className="text-foreground">{item.likes_count ?? 0}</strong></span>
-                                                    <span>Komen: <strong className="text-foreground">{item.comments_count ?? 0}</strong></span>
-                                                    <span>Share: <strong className="text-foreground">{item.shares_count ?? 0}</strong></span>
-                                                    <span className="col-span-2">Leads: <strong className="text-foreground">{item.inquiries_count ?? 0}</strong></span>
+                                                    <span>Jangkauan: <strong className="text-foreground">{item.reach_count ?? 0}</strong></span>
+                                                    <span>Suka: <strong className="text-foreground">{item.likes_count ?? 0}</strong></span>
+                                                    <span>Komentar: <strong className="text-foreground">{item.comments_count ?? 0}</strong></span>
+                                                    <span>Dibagikan: <strong className="text-foreground">{item.shares_count ?? 0}</strong></span>
+                                                    <span className="col-span-2">Calon Pembeli: <strong className="text-foreground">{item.inquiries_count ?? 0}</strong></span>
                                                 </div>
                                             </td>
                                             <td className="py-3">{formatDate(item.created_at)}</td>
                                             <td className="py-3 text-right">
                                                 <ConfirmActionDialog
                                                     title={`Hapus "${item.title}"?`}
-                                                    description="Apakah Anda yakin ingin menghapus konten ini dari monitoring?"
+                                                    description="Apakah Anda yakin ingin menghapus konten ini dari daftar pantauan?"
                                                     actionLabel="Hapus Konten"
                                                     triggerLabel="Hapus"
                                                     variant="destructive"

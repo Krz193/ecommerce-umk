@@ -92,7 +92,7 @@ const navGroups: NavGroup[] = [
         title: 'Bantuan & Dispute',
         items: [
             {
-                title: 'Broadcast Notifikasi',
+                title: 'Notifikasi',
                 href: '/notifications',
                 icon: Bell,
             },

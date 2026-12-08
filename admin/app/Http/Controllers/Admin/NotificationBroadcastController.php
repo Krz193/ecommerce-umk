@@ -8,11 +8,19 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class NotificationBroadcastController extends Controller
 {
+    private const ALLOWED_TARGET_ROUTES = [
+        '/home',
+        '/orders',
+        '/seller/store',
+        '/assistant/dashboard',
+        '/feedback',
+    ];
     public function index(Request $request): Response
     {
         $search = $request->string('search')->toString();
@@ -95,7 +103,7 @@ class NotificationBroadcastController extends Controller
             'category' => ['required', 'string', 'in:promo,system,transaction'],
             'title' => ['required', 'string', 'max:255'],
             'body' => ['required', 'string', 'max:2000'],
-            'target_route' => ['nullable', 'string', 'max:255'],
+            'target_route' => ['nullable', 'string', Rule::in(self::ALLOWED_TARGET_ROUTES)],
         ]);
 
         $db = DB::connection('marketplace');
@@ -117,7 +125,7 @@ class NotificationBroadcastController extends Controller
 
         if (empty($recipientIds)) {
             return back()->withErrors([
-                'target_mode' => 'Tidak ditemukan pengguna tujuan yang sesuai dengan filter target.',
+                'target_mode' => 'Tidak ditemukan penerima yang sesuai dengan pilihan tujuan.',
             ]);
         }
 
