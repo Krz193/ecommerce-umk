@@ -3,21 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/notification/models/notification_model.dart';
+import 'package:mobile/features/notification/models/push_payload.dart';
 import 'package:mobile/features/notification/providers/notification_provider.dart';
-
-const _shellRoutes = {'/home', '/explore', '/orders', '/account', '/feedback'};
+import 'package:mobile/features/notification/services/push_notification_service.dart';
 
 void navigateToNotificationTarget(
   BuildContext context,
   AppNotificationModel notification,
 ) {
-  final route = notification.targetRoute?.trim();
-  if (route == null || route.isEmpty) {
-    context.push('/notifications');
-    return;
-  }
-
-  if (_shellRoutes.contains(route)) {
+  final route = resolveNotificationRoute(notification.targetRoute);
+  if (notificationShellRoutes.contains(route)) {
     context.go(route);
     return;
   }
@@ -45,6 +40,7 @@ class _NotificationBellButtonState
     ref.listen<AsyncValue<List<AppNotificationModel>>>(
       notificationsStreamProvider,
       (previous, next) {
+        if (PushNotificationService.instance.isActive) return;
         final items = next.asData?.value;
         if (items == null) return;
 

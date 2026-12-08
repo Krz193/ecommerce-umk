@@ -1,5 +1,6 @@
 import 'package:mobile/core/config/supabase_provider.dart';
 import 'package:mobile/features/auth/models/app_user_model.dart';
+import 'package:mobile/features/notification/services/push_notification_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthService {
@@ -93,6 +94,7 @@ class AuthService {
 
   // Logout
   Future<void> signOut() async {
+    await PushNotificationService.instance.revokeOnLogout();
     await _supabase.auth.signOut();
   }
 

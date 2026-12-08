@@ -84,7 +84,6 @@ export default function SaleEventsIndex({
     const [title, setTitle] = useState('');
     const [storeId, setStoreId] = useState('');
     const [description, setDescription] = useState('');
-    const [bannerUrl, setBannerUrl] = useState('');
     const [startTime, setStartTime] = useState('');
     const [endTime, setEndTime] = useState('');
     const [isActive, setIsActive] = useState(true);
@@ -106,7 +105,6 @@ export default function SaleEventsIndex({
         setTitle('');
         setStoreId('');
         setDescription('');
-        setBannerUrl('');
         setStartTime(toLocalInputValue(now.toISOString()));
         setEndTime(toLocalInputValue(tomorrow.toISOString()));
         setIsActive(true);
@@ -118,7 +116,6 @@ export default function SaleEventsIndex({
         setTitle(item.title);
         setStoreId(item.store_id || '');
         setDescription(item.description || '');
-        setBannerUrl(item.banner_url || '');
         setStartTime(toLocalInputValue(item.start_time));
         setEndTime(toLocalInputValue(item.end_time));
         setIsActive(item.is_active);
@@ -133,7 +130,7 @@ export default function SaleEventsIndex({
             title,
             store_id: storeId || null,
             description: description || null,
-            banner_url: bannerUrl || null,
+            banner_url: editingEvent?.banner_url ?? null,
             start_time: new Date(startTime).toISOString(),
             end_time: new Date(endTime).toISOString(),
             is_active: isActive,
@@ -161,28 +158,28 @@ export default function SaleEventsIndex({
 
     return (
         <>
-            <Head title="Flash Sale & Sale Event" />
+            <Head title="Promo Flash Sale" />
             <div className="flex flex-1 flex-col gap-4 p-4">
                 <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
                     <div>
                         <h1 className="flex items-center gap-2 text-2xl font-semibold">
                             <Zap className="h-6 w-6 text-orange-500" />
-                            Flash Sale &amp; Sale Event
+                            Promo Flash Sale
                         </h1>
                         <p className="text-sm text-muted-foreground">
-                            Kelola event diskon berbatas waktu dan kuota untuk platform maupun toko UMK.
+                            Kelola promo diskon berbatas waktu dan kuota untuk semua toko maupun toko UMK tertentu.
                         </p>
                     </div>
                     <Button onClick={openCreateModal}>
                         <Plus className="mr-2 h-4 w-4" />
-                        Buat Sale Event
+                        Buat Promo Flash Sale
                     </Button>
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <Card>
                         <CardHeader className="pb-2">
-                            <CardTitle className="text-sm font-medium text-muted-foreground">Total Event</CardTitle>
+                            <CardTitle className="text-sm font-medium text-muted-foreground">Total Promo</CardTitle>
                         </CardHeader>
                         <CardContent className="text-2xl font-bold">{stats.total}</CardContent>
                     </Card>
@@ -239,8 +236,8 @@ export default function SaleEventsIndex({
                         <table className="w-full text-left text-sm">
                             <thead>
                                 <tr className="border-b text-muted-foreground">
-                                    <th className="pb-3 pr-4">Event</th>
-                                    <th className="pb-3 pr-4">Lingkup</th>
+                                    <th className="pb-3 pr-4">Promo</th>
+                                    <th className="pb-3 pr-4">Berlaku Untuk</th>
                                     <th className="pb-3 pr-4">Periode</th>
                                     <th className="pb-3 pr-4">Produk / Terjual</th>
                                     <th className="pb-3 pr-4">Status</th>
@@ -268,7 +265,7 @@ export default function SaleEventsIndex({
                                             </td>
                                             <td className="py-3 pr-4">
                                                 <Badge variant={eventItem.store_id ? 'outline' : 'secondary'}>
-                                                    {eventItem.store_name || 'Platform (Semua Toko)'}
+                                                    {eventItem.store_name || 'Semua Toko'}
                                                 </Badge>
                                             </td>
                                             <td className="py-3 pr-4 text-xs">
@@ -300,8 +297,8 @@ export default function SaleEventsIndex({
                                                         Edit
                                                     </Button>
                                                     <ConfirmActionDialog
-                                                        title="Hapus Sale Event"
-                                                        description={`Hapus event "${eventItem.title}" beserta seluruh daftar produk diskon di dalamnya?`}
+                                                        title="Hapus Promo Flash Sale"
+                                                        description={`Hapus promo "${eventItem.title}" beserta seluruh daftar produk diskon di dalamnya?`}
                                                         actionLabel="Hapus"
                                                         triggerLabel="Hapus"
                                                         variant="destructive"
@@ -315,7 +312,7 @@ export default function SaleEventsIndex({
                                 {events.data.length === 0 && (
                                     <tr>
                                         <td colSpan={6} className="py-8 text-center text-muted-foreground">
-                                            Belum ada Sale Event yang dibuat.
+                                            Belum ada promo Flash Sale yang dibuat.
                                         </td>
                                     </tr>
                                 )}
@@ -331,14 +328,14 @@ export default function SaleEventsIndex({
                 <Dialog open={isOpen} onOpenChange={setIsOpen}>
                     <DialogContent className="max-w-lg">
                         <DialogHeader>
-                            <DialogTitle>{editingEvent ? 'Edit Sale Event' : 'Buat Flash Sale Event Baru'}</DialogTitle>
+                            <DialogTitle>{editingEvent ? 'Ubah Promo Flash Sale' : 'Buat Promo Flash Sale Baru'}</DialogTitle>
                             <DialogDescription>
-                                Atur jadwal, judul, dan lingkup event Flash Sale. Harga produk tetap aman tanpa menimpa harga normal.
+                                Atur judul, jadwal, dan toko yang mengikuti promo. Harga normal produk tetap aman.
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleSave} className="space-y-4">
                             <div className="space-y-1.5">
-                                <Label htmlFor="event-title">Judul Event *</Label>
+                                <Label htmlFor="event-title">Judul Promo *</Label>
                                 <Input
                                     id="event-title"
                                     value={title}
@@ -349,14 +346,14 @@ export default function SaleEventsIndex({
                             </div>
 
                             <div className="space-y-1.5">
-                                <Label htmlFor="event-store">Lingkup Toko (Opsional)</Label>
+                                <Label htmlFor="event-store">Berlaku Untuk</Label>
                                 <select
                                     id="event-store"
                                     value={storeId}
                                     onChange={(e) => setStoreId(e.target.value)}
                                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                 >
-                                    <option value="">Event Platform (Semua Toko UMK boleh ikut)</option>
+                                    <option value="">Semua Toko UMK</option>
                                     {stores.map((store) => (
                                         <option key={store.id} value={store.id}>
                                             Khusus Toko: {store.name}
@@ -389,17 +386,6 @@ export default function SaleEventsIndex({
                             </div>
 
                             <div className="space-y-1.5">
-                                <Label htmlFor="event-banner">URL Banner (Opsional)</Label>
-                                <Input
-                                    id="event-banner"
-                                    type="url"
-                                    value={bannerUrl}
-                                    onChange={(e) => setBannerUrl(e.target.value)}
-                                    placeholder="https://..."
-                                />
-                            </div>
-
-                            <div className="space-y-1.5">
                                 <Label htmlFor="event-desc">Deskripsi Promo (Opsional)</Label>
                                 <textarea
                                     id="event-desc"
@@ -417,7 +403,7 @@ export default function SaleEventsIndex({
                                     checked={isActive}
                                     onChange={(e) => setIsActive(e.target.checked)}
                                 />
-                                Aktifkan event ini
+                                Aktifkan promo ini
                             </label>
 
                             <DialogFooter>
@@ -425,7 +411,7 @@ export default function SaleEventsIndex({
                                     Batal
                                 </Button>
                                 <Button type="submit" disabled={isSubmitting}>
-                                    {isSubmitting ? 'Menyimpan...' : 'Simpan Event'}
+                                    {isSubmitting ? 'Menyimpan...' : 'Simpan Promo'}
                                 </Button>
                             </DialogFooter>
                         </form>

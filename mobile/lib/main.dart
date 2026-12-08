@@ -13,6 +13,7 @@ import 'package:mobile/features/donation/services/buyer_donation_service.dart';
 import 'package:mobile/features/feedback/providers/feedback_provider.dart';
 import 'package:mobile/features/flash_sale/providers/flash_sale_provider.dart';
 import 'package:mobile/features/notification/providers/notification_provider.dart';
+import 'package:mobile/features/notification/services/push_notification_service.dart';
 import 'package:mobile/features/order/providers/order_detail_provider.dart';
 import 'package:mobile/features/order/providers/orders_provider.dart';
 import 'package:mobile/features/order/providers/refund_request_provider.dart';
@@ -105,6 +106,8 @@ Future<void> main() async {
     url: dotenv.env['SUPABASE_URL']!,
     anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
   );
+
+  await PushNotificationService.instance.initialize();
 
   runApp(const ProviderScope(child: MyApp()));
 }

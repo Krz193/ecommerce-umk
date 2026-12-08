@@ -46,17 +46,74 @@ type NotificationsIndexProps = {
 
 const CATEGORY_LABELS: Record<string, string> = {
     promo: 'Promo & Flash Sale',
-    transaction: 'Transaksi & Order',
-    system: 'Sistem & Informasi',
+    transaction: 'Transaksi & Pesanan',
+    system: 'Info & Pengumuman',
 };
 
-const ROUTE_PRESETS = [
-    { label: 'Beranda / Flash Sale (/home)', value: '/home' },
-    { label: 'Daftar Pesanan Pembeli (/orders)', value: '/orders' },
-    { label: 'Dashboard Toko Seller (/seller/store)', value: '/seller/store' },
-    { label: 'Dashboard Asisten (/assistant/dashboard)', value: '/assistant/dashboard' },
-    { label: 'Pusat Bantuan & Masukan (/feedback)', value: '/feedback' },
-];
+const USER_GROUP_LABELS: Record<string, string> = {
+    buyer: 'Pembeli',
+    seller: 'Penjual UMK',
+    assistant: 'Asisten UMK',
+    ekspedisi: 'Mitra Ekspedisi',
+    ojek: 'Driver Ojek',
+};
+
+const DESTINATION_OPTIONS = [
+    { label: 'Buka Daftar Notifikasi (Default)', value: '' },
+    { label: 'Beranda & Promo Flash Sale', value: '/home' },
+    { label: 'Daftar Pesanan Pembeli', value: '/orders' },
+    { label: 'Halaman Toko Penjual', value: '/seller/store' },
+    { label: 'Halaman Asisten UMK', value: '/assistant/dashboard' },
+    { label: 'Pusat Bantuan & Masukan', value: '/feedback' },
+] as const;
+
+function formatDestinationLabel(route: string | null): string | null {
+    if (!route) {
+        return null;
+    }
+
+    const preset = DESTINATION_OPTIONS.find((opt) => opt.value !== '' && opt.value === route);
+
+    if (preset) {
+        return preset.label;
+    }
+
+    if (route.startsWith('/orders')) {
+        return 'Detail Pesanan';
+    }
+
+    if (route.startsWith('/products')) {
+        return 'Detail Produk';
+    }
+
+    if (route.startsWith('/seller')) {
+        return 'Halaman Toko Penjual';
+    }
+
+    if (route.startsWith('/assistant')) {
+        return 'Halaman Asisten UMK';
+    }
+
+    if (route.startsWith('/notifications')) {
+        return 'Daftar Notifikasi';
+    }
+
+    return 'Halaman Aplikasi';
+}
+
+function filterUsersByQuery(users: UserOption[], query: string): UserOption[] {
+    const q = query.trim().toLowerCase();
+
+    if (!q) {
+        return users;
+    }
+
+    return users.filter(
+        (u) =>
+            (u.full_name ?? '').toLowerCase().includes(q) ||
+            (u.email ?? '').toLowerCase().includes(q),
+    );
+}
 
 export default function NotificationsIndex({
     notifications,
@@ -72,11 +129,23 @@ export default function NotificationsIndex({
     const [targetMode, setTargetMode] = useState<'all' | 'role' | 'user'>('all');
     const [targetRole, setTargetRole] = useState('buyer');
     const [targetUserId, setTargetUserId] = useState(users[0]?.id || '');
+    const [userQuery, setUserQuery] = useState('');
     const [category, setCategory] = useState<'promo' | 'system' | 'transaction'>('promo');
     const [title, setTitle] = useState('');
     const [body, setBody] = useState('');
     const [targetRoute, setTargetRoute] = useState('/home');
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const filteredUsers = filterUsersByQuery(users, userQuery);
+
+    function handleUserQueryChange(nextQuery: string) {
+        setUserQuery(nextQuery);
+        const matches = filterUsersByQuery(users, nextQuery);
+
+        if (matches.length > 0 && !matches.some((u) => u.id === targetUserId)) {
+            setTargetUserId(matches[0].id);
+        }
+    }
 
     function submitFilter(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -88,6 +157,7 @@ export default function NotificationsIndex({
     }
 
     function openBroadcastModal() {
+        setUserQuery('');
         setTargetMode('all');
         setTargetRole('buyer');
         setTargetUserId(users[0]?.id || '');
@@ -130,21 +200,21 @@ export default function NotificationsIndex({
 
     return (
         <>
-            <Head title="Broadcast & Log Notifikasi" />
+            <Head title="Notifikasi" />
             <div className="flex flex-1 flex-col gap-4 p-4">
                 <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
                     <div>
                         <h1 className="flex items-center gap-2 text-2xl font-semibold">
                             <Bell className="h-6 w-6 text-primary" />
-                            Broadcast &amp; Log Notifikasi
+                            Notifikasi
                         </h1>
                         <p className="text-sm text-muted-foreground">
-                            Kirim notifikasi manual ke pengguna Flutter atau pantau notifikasi otomatis dari sistem.
+                            Kirim pengumuman ke pengguna aplikasi dan pantau riwayat notifikasi yang sudah terkirim.
                         </p>
                     </div>
                     <Button onClick={openBroadcastModal}>
                         <Send className="mr-2 h-4 w-4" />
-                        Kirim Broadcast
+                        Kirim Notifikasi
                     </Button>
                 </div>
 
@@ -175,7 +245,7 @@ export default function NotificationsIndex({
                     </Card>
                     <Card>
                         <CardHeader className="pb-2">
-                            <CardTitle className="text-sm font-medium text-muted-foreground">Sistem</CardTitle>
+                            <CardTitle className="text-sm font-medium text-muted-foreground">Info &amp; Pengumuman</CardTitle>
                         </CardHeader>
                         <CardContent className="text-2xl font-bold">{stats.system}</CardContent>
                     </Card>
@@ -199,9 +269,9 @@ export default function NotificationsIndex({
                                 className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                             >
                                 <option value="">Semua Kategori</option>
-                                <option value="transaction">Transaksi</option>
-                                <option value="promo">Promo</option>
-                                <option value="system">Sistem</option>
+                                <option value="transaction">Transaksi &amp; Pesanan</option>
+                                <option value="promo">Promo &amp; Flash Sale</option>
+                                <option value="system">Info &amp; Pengumuman</option>
                             </select>
                             <select
                                 value={readState}
@@ -231,48 +301,53 @@ export default function NotificationsIndex({
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
-                                {notifications.data.map((row) => (
-                                    <tr key={row.id} className="align-top">
-                                        <td className="py-3 pr-4">
-                                            <div className="font-medium">{row.user_name || 'Pengguna'}</div>
-                                            <div className="text-xs text-muted-foreground">
-                                                {row.user_email || '-'} · {row.user_role || '-'}
-                                            </div>
-                                        </td>
-                                        <td className="py-3 pr-4">
-                                            <Badge variant="secondary">
-                                                {CATEGORY_LABELS[row.category] || row.category}
-                                            </Badge>
-                                        </td>
-                                        <td className="py-3 pr-4">
-                                            <div className="font-semibold">{row.title}</div>
-                                            <div className="max-w-md text-xs text-muted-foreground">{row.body}</div>
-                                            {row.target_route && (
-                                                <div className="mt-1 text-[11px] text-primary">
-                                                    Route: {row.target_route}
+                                {notifications.data.map((row) => {
+                                    const destinationLabel = formatDestinationLabel(row.target_route);
+
+                                    return (
+                                        <tr key={row.id} className="align-top">
+                                            <td className="py-3 pr-4">
+                                                <div className="font-medium">{row.user_name || 'Pengguna'}</div>
+                                                <div className="text-xs text-muted-foreground">
+                                                    {row.user_email || '-'}
+                                                    {row.user_role ? ` · ${USER_GROUP_LABELS[row.user_role] || 'Pengguna'}` : ''}
                                                 </div>
-                                            )}
-                                        </td>
-                                        <td className="py-3 pr-4">
-                                            <Badge variant={row.is_read ? 'outline' : 'default'}>
-                                                {row.is_read ? 'Dibaca' : 'Belum Dibaca'}
-                                            </Badge>
-                                        </td>
-                                        <td className="py-3 pr-4 text-xs text-muted-foreground">
-                                            {formatDate(row.created_at)}
-                                        </td>
-                                        <td className="py-3 text-right">
-                                            <ConfirmActionDialog
-                                                title="Hapus Notifikasi"
-                                                description={`Hapus log notifikasi "${row.title}" untuk ${row.user_name || 'pengguna ini'}?`}
-                                                actionLabel="Hapus"
-                                                triggerLabel="Hapus"
-                                                variant="destructive"
-                                                onConfirm={() => handleDelete(row)}
-                                            />
-                                        </td>
-                                    </tr>
-                                ))}
+                                            </td>
+                                            <td className="py-3 pr-4">
+                                                <Badge variant="secondary">
+                                                    {CATEGORY_LABELS[row.category] || row.category}
+                                                </Badge>
+                                            </td>
+                                            <td className="py-3 pr-4">
+                                                <div className="font-semibold">{row.title}</div>
+                                                <div className="max-w-md text-xs text-muted-foreground">{row.body}</div>
+                                                {destinationLabel && (
+                                                    <div className="mt-1 text-[11px] text-primary">
+                                                        Tujuan: {destinationLabel}
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td className="py-3 pr-4">
+                                                <Badge variant={row.is_read ? 'outline' : 'default'}>
+                                                    {row.is_read ? 'Dibaca' : 'Belum Dibaca'}
+                                                </Badge>
+                                            </td>
+                                            <td className="py-3 pr-4 text-xs text-muted-foreground">
+                                                {formatDate(row.created_at)}
+                                            </td>
+                                            <td className="py-3 text-right">
+                                                <ConfirmActionDialog
+                                                    title="Hapus Notifikasi"
+                                                    description={`Hapus notifikasi "${row.title}" untuk ${row.user_name || 'pengguna ini'}?`}
+                                                    actionLabel="Hapus"
+                                                    triggerLabel="Hapus"
+                                                    variant="destructive"
+                                                    onConfirm={() => handleDelete(row)}
+                                                />
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                                 {notifications.data.length === 0 && (
                                     <tr>
                                         <td colSpan={6} className="py-8 text-center text-muted-foreground">
@@ -292,9 +367,9 @@ export default function NotificationsIndex({
                 <Dialog open={isOpen} onOpenChange={setIsOpen}>
                     <DialogContent className="max-w-lg">
                         <DialogHeader>
-                            <DialogTitle>Kirim Broadcast Notifikasi</DialogTitle>
+                            <DialogTitle>Kirim Notifikasi</DialogTitle>
                             <DialogDescription>
-                                Notifikasi akan langsung muncul secara realtime di aplikasi Flutter penerima.
+                                Pesan akan langsung dikirim sebagai notifikasi ke ponsel penerima.
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleBroadcast} className="space-y-4">
@@ -307,8 +382,8 @@ export default function NotificationsIndex({
                                         onChange={(e) => setTargetMode(e.target.value as 'all' | 'role' | 'user')}
                                         className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     >
-                                        <option value="all">Semua Pengguna Aktif</option>
-                                        <option value="role">Berdasarkan Role</option>
+                                        <option value="all">Semua Pengguna</option>
+                                        <option value="role">Kelompok Pengguna</option>
                                         <option value="user">Pengguna Tertentu</option>
                                     </select>
                                 </div>
@@ -321,26 +396,26 @@ export default function NotificationsIndex({
                                         className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     >
                                         <option value="promo">Promo &amp; Flash Sale</option>
-                                        <option value="system">Sistem &amp; Pengumuman</option>
-                                        <option value="transaction">Transaksi</option>
+                                        <option value="system">Info &amp; Pengumuman</option>
+                                        <option value="transaction">Transaksi &amp; Pesanan</option>
                                     </select>
                                 </div>
                             </div>
 
                             {targetMode === 'role' && (
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="notif-target-role">Pilih Role *</Label>
+                                    <Label htmlFor="notif-target-role">Pilih Kelompok Pengguna *</Label>
                                     <select
                                         id="notif-target-role"
                                         value={targetRole}
                                         onChange={(e) => setTargetRole(e.target.value)}
                                         className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     >
-                                        <option value="buyer">Pembeli (buyer)</option>
-                                        <option value="seller">Penjual UMK (seller)</option>
-                                        <option value="assistant">Asisten UMK (assistant)</option>
-                                        <option value="ekspedisi">Mitra Ekspedisi (ekspedisi)</option>
-                                        <option value="ojek">Driver Ojek (ojek)</option>
+                                        <option value="buyer">Pembeli</option>
+                                        <option value="seller">Penjual UMK</option>
+                                        <option value="assistant">Asisten UMK</option>
+                                        <option value="ekspedisi">Mitra Ekspedisi</option>
+                                        <option value="ojek">Driver Ojek</option>
                                     </select>
                                 </div>
                             )}
@@ -348,18 +423,30 @@ export default function NotificationsIndex({
                             {targetMode === 'user' && (
                                 <div className="space-y-1.5">
                                     <Label htmlFor="notif-target-user">Pilih Pengguna *</Label>
+                                    <Input
+                                        id="notif-target-user-search"
+                                        value={userQuery}
+                                        onChange={(e) => handleUserQueryChange(e.target.value)}
+                                        placeholder="Cari nama atau email penerima..."
+                                    />
                                     <select
                                         id="notif-target-user"
-                                        value={targetUserId}
+                                        value={filteredUsers.length > 0 ? targetUserId : ''}
                                         onChange={(e) => setTargetUserId(e.target.value)}
                                         className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                         required
                                     >
-                                        {users.map((u) => (
-                                            <option key={u.id} value={u.id}>
-                                                {u.full_name || 'User'} ({u.role}) — {u.email || u.id}
+                                        {filteredUsers.length === 0 ? (
+                                            <option value="" disabled>
+                                                Pengguna tidak ditemukan
                                             </option>
-                                        ))}
+                                        ) : (
+                                            filteredUsers.map((u) => (
+                                                <option key={u.id} value={u.id}>
+                                                    {u.full_name || 'Pengguna'} — {u.email || 'Tanpa email'}
+                                                </option>
+                                            ))
+                                        )}
                                     </select>
                                 </div>
                             )}
@@ -389,37 +476,29 @@ export default function NotificationsIndex({
                             </div>
 
                             <div className="space-y-1.5">
-                                <Label htmlFor="notif-route">Deep-Link Route Tujuan (Opsional)</Label>
+                                <Label htmlFor="notif-route">Halaman Tujuan Saat Diketuk (Opsional)</Label>
                                 <select
-                                    id="notif-route-preset"
-                                    value={ROUTE_PRESETS.some((p) => p.value === targetRoute) ? targetRoute : ''}
-                                    onChange={(e) => {
-                                        if (e.target.value) {
-setTargetRoute(e.target.value);
-}
-                                    }}
-                                    className="mb-1.5 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                >
-                                    <option value="">-- Pilih preset route atau ketik manual --</option>
-                                    {ROUTE_PRESETS.map((preset) => (
-                                        <option key={preset.value} value={preset.value}>
-                                            {preset.label}
-                                        </option>
-                                    ))}
-                                </select>
-                                <Input
                                     id="notif-route"
                                     value={targetRoute}
                                     onChange={(e) => setTargetRoute(e.target.value)}
-                                    placeholder="/home"
-                                />
+                                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                >
+                                    {DESTINATION_OPTIONS.map((option) => (
+                                        <option key={option.label} value={option.value}>
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
 
                             <DialogFooter>
                                 <Button type="button" variant="outline" onClick={() => setIsOpen(false)}>
                                     Batal
                                 </Button>
-                                <Button type="submit" disabled={isSubmitting}>
+                                <Button
+                                    type="submit"
+                                    disabled={isSubmitting || (targetMode === 'user' && filteredUsers.length === 0)}
+                                >
                                     {isSubmitting ? 'Mengirim...' : 'Kirim Sekarang'}
                                 </Button>
                             </DialogFooter>

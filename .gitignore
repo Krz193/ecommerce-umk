@@ -29,3 +29,7 @@ supabase/.temp/cli-latest
 .agents
 .markdowns
 .github
+
+# Firebase service account (NEVER commit)
+.firebase-key/
+*firebase-adminsdk*.json

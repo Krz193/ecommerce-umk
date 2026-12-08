@@ -5,6 +5,7 @@ import 'package:mobile/core/config/supabase_provider.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/assistant/providers/assistant_providers.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
+import 'package:mobile/features/notification/services/push_notification_service.dart';
 import 'package:mobile/features/store/providers/store_provider.dart';
 
 class AccountPage extends ConsumerWidget {
@@ -34,6 +35,7 @@ class AccountPage extends ConsumerWidget {
     );
 
     if (confirm == true) {
+      await PushNotificationService.instance.revokeOnLogout();
       await supabase.auth.signOut();
     }
   }
