@@ -55,16 +55,45 @@ function computePreviewSalePrice(
     return Math.max(0, Math.min(basePrice, Math.round(discountValue)));
 }
 
+function filterProductsByQuery(products: ProductOption[], query: string): ProductOption[] {
+    const q = query.trim().toLowerCase();
+
+    if (!q) {
+        return products;
+    }
+
+    return products.filter(
+        (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.store_name.toLowerCase().includes(q),
+    );
+}
+
 export default function SaleEventShow({ event, items, products }: SaleEventShowProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<SaleEventItemRow | null>(null);
     const [productId, setProductId] = useState(products[0]?.id || '');
+    const [productQuery, setProductQuery] = useState('');
     const [discountType, setDiscountType] = useState<'percentage' | 'nominal' | 'fixed_price'>('percentage');
     const [discountValue, setDiscountValue] = useState('20');
     const [saleQuota, setSaleQuota] = useState('');
     const [maxQtyPerUser, setMaxQtyPerUser] = useState('');
     const [isActive, setIsActive] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const filteredProducts = useMemo(
+        () => filterProductsByQuery(products, productQuery),
+        [products, productQuery],
+    );
+
+    function handleProductQueryChange(nextQuery: string) {
+        setProductQuery(nextQuery);
+        const matches = filterProductsByQuery(products, nextQuery);
+
+        if (matches.length > 0 && !matches.some((p) => p.id === productId)) {
+            setProductId(matches[0].id);
+        }
+    }
 
     const selectedProduct = useMemo(() => {
         if (editingItem) {
@@ -89,6 +118,7 @@ export default function SaleEventShow({ event, items, products }: SaleEventShowP
 
     function openAddModal() {
         setEditingItem(null);
+        setProductQuery('');
         setProductId(products[0]?.id || '');
         setDiscountType('percentage');
         setDiscountValue('20');
@@ -153,7 +183,7 @@ export default function SaleEventShow({ event, items, products }: SaleEventShowP
                         <Button asChild variant="outline" size="sm" className="mb-3">
                             <Link href="/sale-events">
                                 <ArrowLeft className="mr-1.5 h-4 w-4" />
-                                Kembali ke Daftar Event
+                                Kembali ke Daftar Promo
                             </Link>
                         </Button>
                         <div className="flex flex-wrap items-center gap-2">
@@ -165,7 +195,7 @@ export default function SaleEventShow({ event, items, products }: SaleEventShowP
                                 {event.is_active ? 'Aktif' : 'Nonaktif'}
                             </Badge>
                             <Badge variant="secondary">
-                                {event.store_name || 'Platform (Semua Toko)'}
+                                {event.store_name || 'Semua Toko'}
                             </Badge>
                         </div>
                         <div className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -180,13 +210,13 @@ export default function SaleEventShow({ event, items, products }: SaleEventShowP
                     </div>
                     <Button onClick={openAddModal} disabled={products.length === 0}>
                         <Plus className="mr-2 h-4 w-4" />
-                        Tambah Produk Sale
+                        Tambah Produk Promo
                     </Button>
                 </div>
 
                 <Card>
                     <CardHeader>
-                        <CardTitle>Daftar Produk dalam Event ({items.length})</CardTitle>
+                        <CardTitle>Daftar Produk Promo ({items.length})</CardTitle>
                     </CardHeader>
                     <CardContent className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
@@ -223,7 +253,7 @@ export default function SaleEventShow({ event, items, products }: SaleEventShowP
                                                         ? `${Number(item.discount_value)}%`
                                                         : item.discount_type === 'nominal'
                                                           ? `-${formatCurrency(item.discount_value)}`
-                                                          : `Set ${formatCurrency(item.discount_value)}`}
+                                                          : `Harga Spesial ${formatCurrency(item.discount_value)}`}
                                                 </Badge>
                                             </td>
                                             <td className="py-3 pr-4 font-bold text-orange-600">
@@ -259,7 +289,7 @@ export default function SaleEventShow({ event, items, products }: SaleEventShowP
                                 {items.length === 0 && (
                                     <tr>
                                         <td colSpan={9} className="py-8 text-center text-muted-foreground">
-                                            Belum ada produk pada event ini. Klik &ldquo;Tambah Produk Sale&rdquo; untuk memulai.
+                                            Belum ada produk pada promo ini. Klik &ldquo;Tambah Produk Promo&rdquo; untuk memulai.
                                         </td>
                                     </tr>
                                 )}
@@ -275,25 +305,37 @@ export default function SaleEventShow({ event, items, products }: SaleEventShowP
                                 {editingItem ? `Edit Diskon: ${editingItem.product_name}` : 'Tambah Produk ke Flash Sale'}
                             </DialogTitle>
                             <DialogDescription>
-                                Harga Flash Sale dihitung otomatis di server berdasarkan harga produk saat ini.
+                                Harga Flash Sale dihitung otomatis berdasarkan harga normal produk saat ini.
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleSaveItem} className="space-y-4">
                             {!editingItem && (
                                 <div className="space-y-1.5">
                                     <Label htmlFor="item-product">Pilih Produk *</Label>
+                                    <Input
+                                        id="item-product-search"
+                                        value={productQuery}
+                                        onChange={(e) => handleProductQueryChange(e.target.value)}
+                                        placeholder="Cari nama produk atau toko..."
+                                    />
                                     <select
                                         id="item-product"
-                                        value={productId}
+                                        value={filteredProducts.length > 0 ? productId : ''}
                                         onChange={(e) => setProductId(e.target.value)}
                                         className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                         required
                                     >
-                                        {products.map((prod) => (
-                                            <option key={prod.id} value={prod.id}>
-                                                {prod.name} — {prod.store_name} ({formatCurrency(prod.price)} | Stok: {prod.stock})
+                                        {filteredProducts.length === 0 ? (
+                                            <option value="" disabled>
+                                                Produk tidak ditemukan
                                             </option>
-                                        ))}
+                                        ) : (
+                                            filteredProducts.map((prod) => (
+                                                <option key={prod.id} value={prod.id}>
+                                                    {prod.name} — {prod.store_name} ({formatCurrency(prod.price)} | Stok: {prod.stock})
+                                                </option>
+                                            ))
+                                        )}
                                     </select>
                                 </div>
                             )}
@@ -360,7 +402,7 @@ export default function SaleEventShow({ event, items, products }: SaleEventShowP
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="item-max-user">Batas Beli / User (Opsional)</Label>
+                                    <Label htmlFor="item-max-user">Batas Beli per Pembeli (Opsional)</Label>
                                     <Input
                                         id="item-max-user"
                                         type="number"
@@ -385,8 +427,11 @@ export default function SaleEventShow({ event, items, products }: SaleEventShowP
                                 <Button type="button" variant="outline" onClick={() => setIsOpen(false)}>
                                     Batal
                                 </Button>
-                                <Button type="submit" disabled={isSubmitting}>
-                                    {isSubmitting ? 'Menyimpan...' : 'Simpan Produk Sale'}
+                                <Button
+                                    type="submit"
+                                    disabled={isSubmitting || (!editingItem && filteredProducts.length === 0)}
+                                >
+                                    {isSubmitting ? 'Menyimpan...' : 'Simpan Produk Promo'}
                                 </Button>
                             </DialogFooter>
                         </form>
