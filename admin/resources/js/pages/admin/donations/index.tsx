@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
-import { Store, User, ArrowRight, Trash2 } from 'lucide-react';
+import { Store, User, ArrowRight } from 'lucide-react';
 import { useState } from 'react';
+import { ConfirmActionDialog } from '@/components/admin/confirm-action-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -67,6 +68,32 @@ type DonationsIndexProps = {
     };
 };
 
+const PAYMENT_CHANNEL_LABELS: Record<string, string> = {
+    qris: 'QRIS',
+    bca: 'VA BCA',
+    bca_va: 'VA BCA',
+    bni: 'VA BNI',
+    bni_va: 'VA BNI',
+    bri: 'VA BRI',
+    bri_va: 'VA BRI',
+    mandiri: 'VA Mandiri',
+    mandiri_va: 'VA Mandiri',
+    permata: 'VA Permata',
+    permata_va: 'VA Permata',
+    cimb: 'VA CIMB',
+    cimb_va: 'VA CIMB',
+};
+
+function formatPaymentChannel(channel: string | null | undefined): string {
+    if (!channel) {
+        return '';
+    }
+
+    const key = channel.trim().toLowerCase();
+
+    return PAYMENT_CHANNEL_LABELS[key] || channel.replaceAll('_', ' ').toUpperCase();
+}
+
 export default function DonationsIndex({ donations, stores, metrics, filters }: DonationsIndexProps) {
     const [selectedDonation, setSelectedDonation] = useState<Donation | null>(null);
     const [newStatus, setNewStatus] = useState<'paid' | 'distributed' | 'cancelled'>('distributed');
@@ -86,16 +113,16 @@ export default function DonationsIndex({ donations, stores, metrics, filters }: 
         const newFilters = { ...filters, [key]: value };
 
         if (!value) {
-delete (newFilters as any)[key];
-}
+            delete (newFilters as any)[key];
+        }
 
         router.get('/donations', newFilters, { preserveState: true });
     };
 
     const handleUpdateStatus = () => {
         if (!selectedDonation) {
-return;
-}
+            return;
+        }
 
         router.patch(
             `/donations/${selectedDonation.id}`,
@@ -116,9 +143,7 @@ return;
     };
 
     const handleDeleteDonation = (donation: Donation) => {
-        if (confirm(`Hapus catatan donasi sebesar ${formatCurrency(donation.amount)}?`)) {
-            router.delete(`/donations/${donation.id}`);
-        }
+        router.delete(`/donations/${donation.id}`);
     };
 
     return (
@@ -181,7 +206,7 @@ return;
                         <option value="">Semua Status Donasi</option>
                         <option value="paid">Terkumpul / Belum Disalurkan</option>
                         <option value="distributed">Sudah Disalurkan</option>
-                        <option value="pending">Menunggu Pembayaran VA/QRIS</option>
+                        <option value="pending">Menunggu Pembayaran</option>
                         <option value="expired">Kadaluarsa</option>
                         <option value="failed">Gagal</option>
                         <option value="cancelled">Dibatalkan</option>
@@ -241,8 +266,8 @@ return;
                                             {(donation.payment_channel || donation.donation_number) && (
                                                 <div className="mt-1 flex flex-wrap items-center gap-1">
                                                     {donation.payment_channel && (
-                                                        <span className="rounded bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-teal-700">
-                                                            {donation.payment_channel}
+                                                        <span className="rounded bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700">
+                                                            {formatPaymentChannel(donation.payment_channel)}
                                                         </span>
                                                     )}
                                                     {donation.donation_number && (
@@ -289,7 +314,7 @@ return;
                                                     : donation.status === 'paid'
                                                       ? 'Terkumpul (Siap Salur)'
                                                       : donation.status === 'pending'
-                                                        ? 'Menunggu Pembayaran VA/QRIS'
+                                                        ? 'Menunggu Pembayaran'
                                                         : donation.status === 'expired'
                                                           ? 'Kadaluarsa'
                                                           : donation.status === 'failed'
@@ -305,22 +330,22 @@ return;
                                                     disabled={!['paid', 'distributed'].includes(donation.status)}
                                                     title={
                                                         ['paid', 'distributed'].includes(donation.status)
-                                                            ? 'Update status penyaluran donasi'
-                                                            : 'Hanya donasi lunas (Paid) yang dapat disalurkan'
+                                                            ? 'Ubah status penyaluran donasi'
+                                                            : 'Hanya donasi yang sudah lunas yang dapat disalurkan'
                                                     }
                                                     onClick={() => openStatusDialog(donation)}
                                                     className="h-8 gap-1 text-xs"
                                                 >
-                                                    <ArrowRight className="h-3 w-3" /> Status
+                                                    <ArrowRight className="h-3 w-3" /> Ubah Status
                                                 </Button>
-                                                <Button
-                                                    size="icon"
-                                                    variant="ghost"
-                                                    onClick={() => handleDeleteDonation(donation)}
-                                                    className="h-8 w-8 text-destructive hover:text-destructive"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </Button>
+                                                <ConfirmActionDialog
+                                                    title="Hapus Catatan Donasi"
+                                                    description={`Hapus catatan donasi sebesar ${formatCurrency(donation.amount)} dari ${donation.donor_name}?`}
+                                                    actionLabel="Hapus"
+                                                    triggerLabel="Hapus"
+                                                    variant="destructive"
+                                                    onConfirm={() => handleDeleteDonation(donation)}
+                                                />
                                             </div>
                                         </td>
                                     </tr>
@@ -342,7 +367,7 @@ return;
                     <Dialog open={Boolean(selectedDonation)} onOpenChange={() => setSelectedDonation(null)}>
                         <DialogContent className="sm:max-w-[450px]">
                             <DialogHeader>
-                                <DialogTitle>Update Status Penyaluran Donasi</DialogTitle>
+                                <DialogTitle>Ubah Status Penyaluran Donasi</DialogTitle>
                                 <DialogDescription>
                                     Toko Penerima: <strong>{selectedDonation.store?.name}</strong> | Nominal:{' '}
                                     <strong className="text-emerald-600">{formatCurrency(selectedDonation.amount)}</strong>
@@ -359,7 +384,7 @@ return;
                                     >
                                         <option value="paid">Terkumpul (Belum Disalurkan)</option>
                                         <option value="distributed">Sudah Disalurkan ke Toko UMK</option>
-                                        <option value="cancelled">Dibatalkan / Refund</option>
+                                        <option value="cancelled">Dibatalkan / Dikembalikan</option>
                                     </select>
                                 </div>
                                 {newStatus === 'distributed' && (
