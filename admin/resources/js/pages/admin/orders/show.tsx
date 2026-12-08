@@ -1,4 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
+import { ExternalLink, MapPin } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -119,23 +121,81 @@ function parseCoord(val: number | string | null | undefined): number | null {
     if (val === null || val === undefined || val === '') {
         return null;
     }
+
     const num = typeof val === 'number' ? val : Number(val);
 
     return Number.isFinite(num) ? num : null;
 }
 
-function formatCoordinates(
+function toGoogleMapsUrl(
     lat: number | string | null | undefined,
     lng: number | string | null | undefined,
-): string {
+): string | null {
     const parsedLat = parseCoord(lat);
     const parsedLng = parseCoord(lng);
 
     if (parsedLat === null || parsedLng === null) {
+        return null;
+    }
+
+    return `https://www.google.com/maps?q=${parsedLat},${parsedLng}`;
+}
+
+const TRACKING_STATUS_LABELS: Record<string, string> = {
+    pending: 'Menunggu',
+    confirmed: 'Dikonfirmasi',
+    allocated: 'Kurir Ditugaskan',
+    picking_up: 'Menuju Penjemputan',
+    picked: 'Paket Dijemput',
+    dropping_off: 'Dalam Pengantaran',
+    delivered: 'Terkirim',
+    return_in_transit: 'Pengembalian Dalam Perjalanan',
+    returned: 'Dikembalikan',
+    cancelled: 'Dibatalkan',
+    rejected: 'Ditolak',
+    on_hold: 'Ditahan',
+};
+
+function formatTrackingStatus(status: string | null | undefined): string {
+    if (!status) {
         return '-';
     }
 
-    return `${parsedLat.toFixed(6)}, ${parsedLng.toFixed(6)}`;
+    const normalized = status.trim().toLowerCase();
+
+    if (TRACKING_STATUS_LABELS[normalized]) {
+        return TRACKING_STATUS_LABELS[normalized];
+    }
+
+    const words = normalized.replaceAll('_', ' ');
+
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const ACTOR_LABELS: Record<string, string> = {
+    ojek: 'Driver Ojek',
+    ekspedisi: 'Mitra Ekspedisi',
+    driver: 'Kurir',
+    seller: 'Penjual',
+    assistant: 'Asisten UMK',
+    buyer: 'Pembeli',
+    admin: 'Admin',
+};
+
+function formatActorLabel(role: string | null | undefined): string | null {
+    if (!role) {
+        return null;
+    }
+
+    return ACTOR_LABELS[role.trim().toLowerCase()] || null;
+}
+
+function formatPaymentProvider(provider: string | null | undefined): string {
+    if (!provider) {
+        return '-';
+    }
+
+    return provider.replaceAll('_', ' ').toUpperCase();
 }
 
 export default function OrderShow({ order, items }: OrderShowProps) {
@@ -147,6 +207,10 @@ export default function OrderShow({ order, items }: OrderShowProps) {
     const originNotes = order.origin_notes || order.store_notes || '-';
     const originLat = order.origin_latitude ?? order.store_latitude;
     const originLng = order.origin_longitude ?? order.store_longitude;
+
+    const originMapsUrl = toGoogleMapsUrl(originLat, originLng);
+    const destinationMapsUrl = toGoogleMapsUrl(order.shipping_latitude, order.shipping_longitude);
+    const driverMapsUrl = toGoogleMapsUrl(order.driver_latitude, order.driver_longitude);
 
     const courierCodeLower = (order.courier_code || '').toLowerCase();
     const isInstant =
@@ -179,148 +243,207 @@ export default function OrderShow({ order, items }: OrderShowProps) {
                     </div>
                     <div className="flex gap-2">
                         <Button asChild>
-                            <Link href={`/refund-cases/create?order_id=${order.id}`}>Create Refund Case</Link>
+                            <Link href={`/refund-cases/create?order_id=${order.id}`}>Ajukan Kasus Pengembalian</Link>
                         </Button>
                         <Button asChild variant="outline">
-                            <Link href="/orders">Back to orders</Link>
+                            <Link href="/orders">Kembali ke Daftar Pesanan</Link>
                         </Button>
                     </div>
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     <Card>
-                        <CardHeader><CardTitle>Seller / Pengirim (Origin)</CardTitle></CardHeader>
+                        <CardHeader><CardTitle>Pengirim / Toko</CardTitle></CardHeader>
                         <CardContent className="space-y-3 text-sm">
-                            <Info label="Store / Sender Name" value={originName} />
-                            <Info label="Store Owner" value={order.seller_owner_name || '-'} />
-                            <Info label="Sender Phone" value={originPhone} />
+                            <Info label="Nama Toko / Pengirim" value={originName} />
+                            <Info label="Pemilik Toko" value={order.seller_owner_name || '-'} />
+                            <Info label="No. Telepon Pengirim" value={originPhone} />
                             <Info
-                                label="Origin Address"
+                                label="Alamat Penjemputan"
                                 value={[originAddress, originCity, originPostal].filter(Boolean).join(', ') || '-'}
                             />
-                            <Info label="Origin Notes / Patokan" value={originNotes} />
-                            <Info label="Origin GPS" value={formatCoordinates(originLat, originLng)} />
+                            <Info label="Patokan / Catatan" value={originNotes} />
+                            <Info
+                                label="Titik Lokasi"
+                                value={
+                                    originMapsUrl ? (
+                                        <a
+                                            href={originMapsUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                        >
+                                            <MapPin className="h-3.5 w-3.5" />
+                                            Buka di Google Maps
+                                        </a>
+                                    ) : (
+                                        '-'
+                                    )
+                                }
+                            />
                         </CardContent>
                     </Card>
                     <Card>
-                        <CardHeader><CardTitle>Customer (Destination)</CardTitle></CardHeader>
+                        <CardHeader><CardTitle>Penerima / Pembeli</CardTitle></CardHeader>
                         <CardContent className="space-y-3 text-sm">
-                            <Info label="Buyer" value={order.buyer_name || '-'} />
-                            <Info label="Buyer Phone" value={order.buyer_phone || '-'} />
-                            <Info label="Shipping Name" value={order.shipping_name} />
-                            <Info label="Shipping Phone" value={order.shipping_phone} />
+                            <Info label="Nama Pembeli" value={order.buyer_name || '-'} />
+                            <Info label="No. Telepon Pembeli" value={order.buyer_phone || '-'} />
+                            <Info label="Nama Penerima" value={order.shipping_name} />
+                            <Info label="No. Telepon Penerima" value={order.shipping_phone} />
                             <Info
-                                label="Destination Address"
+                                label="Alamat Tujuan"
                                 value={`${order.shipping_address}, ${order.shipping_city} ${order.shipping_postal_code || ''}`}
                             />
-                            <Info label="Destination Notes / Patokan" value={order.shipping_notes || '-'} />
+                            <Info label="Patokan / Catatan" value={order.shipping_notes || '-'} />
                             <Info
-                                label="Destination GPS"
-                                value={formatCoordinates(order.shipping_latitude, order.shipping_longitude)}
+                                label="Titik Lokasi"
+                                value={
+                                    destinationMapsUrl ? (
+                                        <a
+                                            href={destinationMapsUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                        >
+                                            <MapPin className="h-3.5 w-3.5" />
+                                            Buka di Google Maps
+                                        </a>
+                                    ) : (
+                                        '-'
+                                    )
+                                }
                             />
                         </CardContent>
                     </Card>
                     <Card>
-                        <CardHeader><CardTitle>Payment</CardTitle></CardHeader>
+                        <CardHeader><CardTitle>Pembayaran</CardTitle></CardHeader>
                         <CardContent className="space-y-3 text-sm">
-                            <Info label="Provider" value={order.provider || '-'} />
-                            <Info label="Provider Transaction" value={order.provider_transaction_id || '-'} />
-                            <Info label="Provider Status" value={order.provider_status || '-'} />
-                            <Info label="Payment Amount" value={formatCurrency(order.payment_amount)} />
-                            <Info label="Paid At" value={formatDate(order.payment_paid_at)} />
-                            <Info label="Expired At" value={formatDate(order.payment_expired_at)} />
+                            <Info label="Metode / Layanan" value={formatPaymentProvider(order.provider)} />
+                            <Info label="ID Transaksi" value={order.provider_transaction_id || '-'} />
+                            <Info label="Status Pembayaran" value={formatTrackingStatus(order.provider_status)} />
+                            <Info label="Nominal Dibayar" value={formatCurrency(order.payment_amount)} />
+                            <Info label="Waktu Dibayar" value={formatDate(order.payment_paid_at)} />
+                            <Info label="Batas Pembayaran" value={formatDate(order.payment_expired_at)} />
                         </CardContent>
                     </Card>
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                                <span>Shipment & Logistics</span>
+                                <span>Pengiriman &amp; Kurir</span>
                                 <div className="flex gap-1">
-                                    <Badge variant="outline">{isInstant ? 'Instant' : 'Ekspedisi'}</Badge>
+                                    <Badge variant="outline">{isInstant ? 'Instan' : 'Ekspedisi'}</Badge>
                                     <Badge variant="secondary">{isBiteship ? 'Biteship' : 'Mitra Lokal'}</Badge>
                                 </div>
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-3 text-sm">
-                            <Info label="Courier / Expedition" value={order.courier_name || order.shipping_provider || '-'} />
-                            <Info label="Shipping Fee" value={formatCurrency(order.shipping_cost)} />
-                            <Info label="Tracking / Waybill" value={order.waybill_id || order.tracking_number || '-'} />
-                            {order.biteship_order_id && <Info label="Biteship Order ID" value={order.biteship_order_id} />}
-                            {order.driver_name && <Info label="Driver Name" value={order.driver_name} />}
-                            {order.driver_phone && <Info label="Driver Phone" value={order.driver_phone} />}
-                            {order.driver_vehicle_plate && <Info label="Vehicle / Plate" value={order.driver_vehicle_plate} />}
-                            {(order.driver_latitude != null && order.driver_longitude != null) && (
+                            <Info label="Kurir / Ekspedisi" value={order.courier_name || order.shipping_provider || '-'} />
+                            <Info label="Ongkos Kirim" value={formatCurrency(order.shipping_cost)} />
+                            <Info label="No. Resi" value={order.waybill_id || order.tracking_number || '-'} />
+                            {order.biteship_order_id && <Info label="ID Pengiriman Biteship" value={order.biteship_order_id} />}
+                            {order.driver_name && <Info label="Nama Kurir" value={order.driver_name} />}
+                            {order.driver_phone && <Info label="No. Telepon Kurir" value={order.driver_phone} />}
+                            {order.driver_vehicle_plate && <Info label="Kendaraan / Plat" value={order.driver_vehicle_plate} />}
+                            {driverMapsUrl && (
                                 <Info
-                                    label="Driver Live GPS"
-                                    value={formatCoordinates(order.driver_latitude, order.driver_longitude)}
+                                    label="Lokasi Kurir Terkini"
+                                    value={
+                                        <a
+                                            href={driverMapsUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                        >
+                                            <MapPin className="h-3.5 w-3.5" />
+                                            Buka di Google Maps
+                                        </a>
+                                    }
                                 />
                             )}
                             {order.driver_last_updated && (
-                                <Info label="Driver GPS Updated" value={formatDate(order.driver_last_updated)} />
+                                <Info label="Pembaruan Lokasi" value={formatDate(order.driver_last_updated)} />
                             )}
-                            {order.tracking_status && <Info label="Tracking Status" value={order.tracking_status.toUpperCase()} />}
+                            {order.tracking_status && (
+                                <Info label="Status Pengiriman" value={formatTrackingStatus(order.tracking_status)} />
+                            )}
                             {order.tracking_url && (
-                                <div>
-                                    <div className="text-xs text-muted-foreground">Live Tracking Link</div>
-                                    <a
-                                        href={order.tracking_url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-sm font-medium text-primary underline break-all"
-                                    >
-                                        {order.tracking_url}
-                                    </a>
-                                </div>
+                                <Info
+                                    label="Pelacakan Langsung"
+                                    value={
+                                        <a
+                                            href={order.tracking_url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                        >
+                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            Buka Halaman Pelacakan
+                                        </a>
+                                    }
+                                />
                             )}
-                            <Info label="Placed At" value={formatDate(order.placed_at)} />
-                            <Info label="Order Paid At" value={formatDate(order.paid_at)} />
-                            <Info label="Completed At" value={formatDate(order.completed_at)} />
-                            <Info label="Cancelled At" value={formatDate(order.cancelled_at)} />
+                            <Info label="Waktu Pesan" value={formatDate(order.placed_at)} />
+                            <Info label="Waktu Dibayar" value={formatDate(order.paid_at)} />
+                            <Info label="Waktu Selesai" value={formatDate(order.completed_at)} />
+                            <Info label="Waktu Dibatalkan" value={formatDate(order.cancelled_at)} />
                         </CardContent>
                     </Card>
                 </div>
 
                 {trackingHistory.length > 0 && (
                     <Card>
-                        <CardHeader><CardTitle>Per-Point Tracking History</CardTitle></CardHeader>
+                        <CardHeader><CardTitle>Riwayat Perjalanan Paket</CardTitle></CardHeader>
                         <CardContent className="space-y-4">
-                            {trackingHistory.map((ev, index) => (
-                                <div
-                                    key={`${ev.timestamp || 'ts'}-${ev.status || 'st'}-${index}`}
-                                    className="flex flex-col gap-1 border-l-2 border-primary/40 pl-4 text-sm"
-                                >
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <span className="font-semibold">
-                                            #{index + 1} · {ev.checkpoint_name || (ev.status ? ev.status.toUpperCase() : 'UPDATE')}
-                                        </span>
-                                        {ev.status && <Badge variant="outline">{ev.status}</Badge>}
-                                        {ev.timestamp && (
-                                            <span className="text-xs text-muted-foreground">{formatDate(ev.timestamp)}</span>
-                                        )}
+                            {trackingHistory.map((ev, index) => {
+                                const pointMapsUrl = toGoogleMapsUrl(ev.latitude, ev.longitude);
+                                const actorLabel = formatActorLabel(ev.role);
+
+                                return (
+                                    <div
+                                        key={`${ev.timestamp || 'ts'}-${ev.status || 'st'}-${index}`}
+                                        className="flex flex-col gap-1 border-l-2 border-primary/40 pl-4 text-sm"
+                                    >
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-semibold">
+                                                #{index + 1} · {ev.checkpoint_name || formatTrackingStatus(ev.status)}
+                                            </span>
+                                            {ev.status && <Badge variant="outline">{formatTrackingStatus(ev.status)}</Badge>}
+                                            {ev.timestamp && (
+                                                <span className="text-xs text-muted-foreground">{formatDate(ev.timestamp)}</span>
+                                            )}
+                                        </div>
+                                        {ev.note && <p className="text-muted-foreground">{ev.note}</p>}
+                                        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                                            {ev.driver_name && <span>Petugas: {ev.driver_name}</span>}
+                                            {actorLabel && <span>{actorLabel}</span>}
+                                            {pointMapsUrl && (
+                                                <a
+                                                    href={pointMapsUrl}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                                >
+                                                    <MapPin className="h-3 w-3" />
+                                                    Buka di Google Maps
+                                                </a>
+                                            )}
+                                        </div>
                                     </div>
-                                    {ev.note && <p className="text-muted-foreground">{ev.note}</p>}
-                                    <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-                                        {ev.driver_name && <span>Driver: {ev.driver_name}</span>}
-                                        {ev.role && <span>Role: {ev.role}</span>}
-                                        {formatCoordinates(ev.latitude, ev.longitude) !== '-' && (
-                                            <span>GPS: {formatCoordinates(ev.latitude, ev.longitude)}</span>
-                                        )}
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </CardContent>
                     </Card>
                 )}
 
                 <Card>
-                    <CardHeader><CardTitle>Items</CardTitle></CardHeader>
+                    <CardHeader><CardTitle>Daftar Produk</CardTitle></CardHeader>
                     <CardContent className="overflow-x-auto">
                         <table className="w-full min-w-[720px] text-sm">
                             <thead className="border-b text-left text-muted-foreground">
                                 <tr>
-                                    <th className="pb-3 font-medium">Product</th>
-                                    <th className="pb-3 font-medium">Price</th>
-                                    <th className="pb-3 font-medium">Qty</th>
+                                    <th className="pb-3 font-medium">Produk</th>
+                                    <th className="pb-3 font-medium">Harga</th>
+                                    <th className="pb-3 font-medium">Jumlah</th>
                                     <th className="pb-3 text-right font-medium">Subtotal</th>
                                 </tr>
                             </thead>
@@ -344,13 +467,13 @@ export default function OrderShow({ order, items }: OrderShowProps) {
                 </Card>
 
                 <Card>
-                    <CardHeader><CardTitle>Totals</CardTitle></CardHeader>
+                    <CardHeader><CardTitle>Ringkasan Biaya</CardTitle></CardHeader>
                     <CardContent className="space-y-2 text-sm">
                         <Total label="Subtotal" value={order.subtotal} />
-                        <Total label="Shipping" value={order.shipping_cost} />
-                        <Total label="Application Fee" value={order.application_fee} />
+                        <Total label="Ongkos Kirim" value={order.shipping_cost} />
+                        <Total label="Biaya Layanan" value={order.application_fee} />
                         <div className="border-t pt-2">
-                            <Total label="Total" value={order.total_amount} strong />
+                            <Total label="Total Pembayaran" value={order.total_amount} strong />
                         </div>
                     </CardContent>
                 </Card>
@@ -359,7 +482,7 @@ export default function OrderShow({ order, items }: OrderShowProps) {
     );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+function Info({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div>
             <div className="text-xs text-muted-foreground">{label}</div>
@@ -380,7 +503,7 @@ function Total({ label, value, strong = false }: { label: string; value: string;
 OrderShow.layout = {
     breadcrumbs: [
         {
-            title: 'Orders',
+            title: 'Pesanan',
             href: '/orders',
         },
     ],
