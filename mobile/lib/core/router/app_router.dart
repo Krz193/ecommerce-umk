@@ -49,10 +49,39 @@ import 'package:mobile/features/voucher/screens/seller_voucher_list_page.dart';
 
 String? _cachedRouterUserId;
 String? _cachedRouterRole;
+DateTime? _cachedRouterRoleFetchedAt;
+const Duration _routerRoleCacheTtl = Duration(minutes: 5);
 
 void clearRouterRoleCache() {
   _cachedRouterUserId = null;
   _cachedRouterRole = null;
+  _cachedRouterRoleFetchedAt = null;
+}
+
+bool _isRouterRoleCacheValid(String userId, {DateTime? now}) {
+  if (_cachedRouterUserId != userId ||
+      _cachedRouterRole == null ||
+      _cachedRouterRoleFetchedAt == null) {
+    return false;
+  }
+  final current = now ?? DateTime.now();
+  return current.difference(_cachedRouterRoleFetchedAt!) < _routerRoleCacheTtl;
+}
+
+@visibleForTesting
+void setRouterRoleCacheForTest({
+  required String userId,
+  required String role,
+  required DateTime fetchedAt,
+}) {
+  _cachedRouterUserId = userId;
+  _cachedRouterRole = role;
+  _cachedRouterRoleFetchedAt = fetchedAt;
+}
+
+@visibleForTesting
+String? getCachedRouterRoleForTest(String userId, {DateTime? now}) {
+  return _isRouterRoleCacheValid(userId, now: now) ? _cachedRouterRole : null;
 }
 
 bool _isRoleAllowedForLocation(String location, String? role) {
@@ -78,7 +107,7 @@ bool _isRoleAllowedForLocation(String location, String? role) {
 }
 
 Future<String?> _resolveUserRole(String userId, {bool forceRefresh = false}) async {
-  if (!forceRefresh && _cachedRouterUserId == userId && _cachedRouterRole != null) {
+  if (!forceRefresh && _isRouterRoleCacheValid(userId)) {
     return _cachedRouterRole;
   }
 
@@ -91,9 +120,10 @@ Future<String?> _resolveUserRole(String userId, {bool forceRefresh = false}) asy
     final role = row?['role']?.toString();
     _cachedRouterUserId = userId;
     _cachedRouterRole = role;
+    _cachedRouterRoleFetchedAt = DateTime.now();
     return role;
   } catch (_) {
-    return _cachedRouterUserId == userId ? _cachedRouterRole : null;
+    return _isRouterRoleCacheValid(userId) ? _cachedRouterRole : null;
   }
 }
 
