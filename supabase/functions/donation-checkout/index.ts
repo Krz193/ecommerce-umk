@@ -1,11 +1,6 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+import { getCorsHeaders } from "../_shared/cors.ts";
 
 const VALID_CHANNELS = new Set([
   "bca",
@@ -18,16 +13,6 @@ const VALID_CHANNELS = new Set([
   "gopay",
   "shopeepay",
 ]);
-
-function jsonResponse(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      ...corsHeaders,
-      "Content-Type": "application/json",
-    },
-  });
-}
 
 function getMidtransBaseUrl() {
   return Deno.env.get("MIDTRANS_IS_PRODUCTION") === "true"
@@ -160,6 +145,16 @@ function extractPaymentArtifacts(data: Record<string, unknown>) {
 }
 
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
+  const jsonResponse = (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json",
+      },
+    });
+
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -237,6 +232,9 @@ serve(async (req) => {
       .maybeSingle();
 
     if (storeError || !store) {
+      if (storeError) {
+        console.error("Donation store lookup error:", storeError);
+      }
       return jsonResponse({ error: "Toko UMK tidak ditemukan" }, 404);
     }
 
@@ -264,6 +262,9 @@ serve(async (req) => {
         .maybeSingle();
 
       if (existingErr || !existing) {
+        if (existingErr) {
+          console.error("Existing donation lookup error:", existingErr);
+        }
         return jsonResponse({ error: "Data donasi tidak ditemukan" }, 404);
       }
 
@@ -275,6 +276,19 @@ serve(async (req) => {
         return jsonResponse(
           { error: "Donasi yang sudah lunas atau disalurkan tidak dapat dibuat ulang VA-nya" },
           400,
+        );
+      }
+
+      const existingStoreId = String(existing.store_id ?? "").trim();
+      const existingAmount = Math.round(Number(existing.amount ?? 0));
+      if (
+        existingStoreId !== storeId ||
+        !Number.isFinite(existingAmount) ||
+        existingAmount !== amount
+      ) {
+        return jsonResponse(
+          { error: "Store atau nominal donasi tidak sesuai dengan tagihan sebelumnya" },
+          409,
         );
       }
 
@@ -328,7 +342,121 @@ serve(async (req) => {
       ],
     };
 
+    // Cancel previous pending Midtrans VA before generating a replacement donation_number
     const authString = btoa(`${midtransServerKey}:`);
+    if (
+      existingDonation &&
+      existingDonation.status === "pending" &&
+      typeof existingDonation.donation_number === "string" &&
+      existingDonation.donation_number.trim().length > 0
+    ) {
+      const oldDonationNumber = existingDonation.donation_number.trim();
+      let oldStatusRes: Response;
+      try {
+        oldStatusRes = await fetch(
+          `${getMidtransBaseUrl()}/v2/${encodeURIComponent(oldDonationNumber)}/status`,
+          {
+            method: "GET",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Basic ${authString}`,
+            },
+            signal: AbortSignal.timeout(8000),
+          },
+        );
+      } catch (statusErr) {
+        console.error("Previous donation VA status check failed:", statusErr);
+        return jsonResponse(
+          { error: "Gagal memeriksa status tagihan donasi sebelumnya. Silakan coba lagi." },
+          502,
+        );
+      }
+
+      const oldStatusData = (await oldStatusRes.json().catch(() => ({}))) as Record<string, unknown>;
+      const oldTxStatus = String(oldStatusData.transaction_status ?? "").toLowerCase();
+      const oldStatusCode = String(oldStatusData.status_code ?? "");
+      const oldFraudStatus = String(oldStatusData.fraud_status ?? "").toLowerCase();
+      const oldGrossAmount = Number(oldStatusData.gross_amount ?? NaN);
+      const expectedAmount = Math.round(Number(existingDonation.amount ?? 0));
+
+      if (
+        oldStatusRes.ok &&
+        Number.isFinite(oldGrossAmount) &&
+        Math.round(oldGrossAmount) === expectedAmount &&
+        (oldTxStatus === "settlement" ||
+          (oldTxStatus === "capture" && oldFraudStatus === "accept"))
+      ) {
+        await supabaseAdmin
+          .from("donations")
+          .update({
+            status: "paid",
+            paid_at: (existingDonation.paid_at as string | null) ?? new Date().toISOString(),
+            payment_raw_response: oldStatusData,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", existingDonation.id)
+          .in("status", ["pending", "expired", "failed"]);
+
+        return jsonResponse(
+          {
+            error: "Pembayaran donasi sebelumnya sudah diterima sehingga tidak perlu membuat tagihan baru.",
+          },
+          409,
+        );
+      }
+
+      const isAlreadyTerminalOrMissing =
+        oldStatusRes.status === 404 ||
+        oldStatusCode === "404" ||
+        ["expire", "cancel", "deny", "failure"].includes(oldTxStatus);
+
+      if (!isAlreadyTerminalOrMissing) {
+        let cancelRes: Response;
+        try {
+          cancelRes = await fetch(
+            `${getMidtransBaseUrl()}/v2/${encodeURIComponent(oldDonationNumber)}/cancel`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Basic ${authString}`,
+              },
+              signal: AbortSignal.timeout(8000),
+            },
+          );
+        } catch (cancelErr) {
+          console.error("Previous donation VA cancel failed:", cancelErr);
+          return jsonResponse(
+            { error: "Gagal membatalkan tagihan donasi sebelumnya. Silakan coba lagi." },
+            502,
+          );
+        }
+
+        const cancelData = (await cancelRes.json().catch(() => ({}))) as Record<string, unknown>;
+        const cancelCode = String(cancelData.status_code ?? "");
+        const cancelMsg = String(cancelData.status_message ?? cancelData.error ?? "").toLowerCase();
+        const isAllowedCancelOutcome =
+          (cancelRes.ok && (cancelCode === "" || cancelCode === "200")) ||
+          cancelRes.status === 404 ||
+          cancelCode === "404" ||
+          cancelRes.status === 412 ||
+          cancelCode === "412" ||
+          cancelMsg.includes("expired");
+
+        if (!isAllowedCancelOutcome) {
+          console.error("Previous donation VA cancel rejected by Midtrans:", {
+            httpStatus: cancelRes.status,
+            cancelCode,
+            cancelData,
+          });
+          return jsonResponse(
+            { error: "Gagal membatalkan tagihan donasi sebelumnya di Midtrans. Silakan coba lagi." },
+            502,
+          );
+        }
+      }
+    }
+
     const midtransRes = await fetch(`${getMidtransBaseUrl()}/v2/charge`, {
       method: "POST",
       headers: {
@@ -339,16 +467,18 @@ serve(async (req) => {
       signal: AbortSignal.timeout(10000),
     });
 
-    const midtransData = (await midtransRes.json()) as Record<string, unknown>;
+    const midtransData = (await midtransRes.json().catch(() => ({}))) as Record<string, unknown>;
     const midtransStatusCode = String(midtransData.status_code ?? "");
 
     if (!midtransRes.ok || (midtransStatusCode !== "201" && midtransStatusCode !== "200")) {
+      console.error("Midtrans donation charge failed:", {
+        httpStatus: midtransRes.status,
+        midtransStatusCode,
+        midtransData,
+      });
       return jsonResponse(
         {
-          error:
-            (midtransData.status_message as string | undefined) ??
-            "Gagal membuat pembayaran Midtrans",
-          midtrans: midtransData,
+          error: "Gagal membuat tagihan pembayaran Midtrans. Silakan coba lagi.",
         },
         502,
       );

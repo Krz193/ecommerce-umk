@@ -44,6 +44,17 @@ Deno.test("Security: verifyBiteshipSignature authenticates valid signature and r
     assertEquals(isWrongSecret, false);
 });
 
+Deno.test("Security: verifyBiteshipSignature accepts direct custom header secret and rejects mismatches", async () => {
+    const secret = "super_secure_biteship_secret";
+    const body = '{"status":"delivered","reference_id":"ORD-1790398799466"}';
+
+    assertEquals(await verifyBiteshipSignature(body, secret, secret), true);
+    assertEquals(await verifyBiteshipSignature(body, `  ${secret}  `, secret), true);
+    assertEquals(await verifyBiteshipSignature(body, "wrong_secret", secret), false);
+    assertEquals(await verifyBiteshipSignature(body, "   ", "   "), false);
+    assertEquals(await verifyBiteshipSignature(body, null, secret), false);
+});
+
 Deno.test("Logistics: formatIdPhone standardizes Indonesian numbers for courier API", () => {
     assertEquals(formatIdPhone("08123456789"), "08123456789");
     assertEquals(formatIdPhone("628123456789"), "08123456789");

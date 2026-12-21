@@ -1,5 +1,6 @@
 import {serve} from "https://deno.land/std@0.224.0/http/server.ts";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2";
+import {timingSafeEqual} from "../_shared/biteship.ts";
 
 /**
  * Generate Midtrans webhook signature
@@ -66,7 +67,22 @@ serve(async (req) => {
                 .env
                 .get(
                     "MIDTRANS_SERVER_KEY",
-                )!;
+                );
+
+        if (!MIDTRANS_SERVER_KEY || !MIDTRANS_SERVER_KEY.trim()) {
+            console.error("MIDTRANS_SERVER_KEY is not configured");
+            return new Response(
+                JSON.stringify({
+                    error: "Server payment configuration missing",
+                }),
+                {
+                    status: 500,
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                },
+            );
+        }
 
         /**
          * Service-role Supabase client
@@ -142,8 +158,10 @@ serve(async (req) => {
          * Verify Midtrans webhook signature
          */
         if (
-            generatedSignature !==
-            signature_key
+            !timingSafeEqual(
+                generatedSignature.toLowerCase(),
+                String(signature_key).trim().toLowerCase(),
+            )
         ) {
             return new Response(
                 JSON.stringify({
@@ -163,6 +181,28 @@ serve(async (req) => {
         console.log(
             "Signature verified",
         );
+
+        /**
+         * [H-01] Enforce IDR currency before settling donations or orders
+         */
+        const currency = String(body.currency ?? "IDR").toUpperCase();
+        if (currency !== "IDR") {
+            console.warn("Rejected webhook due to unsupported currency:", {
+                order_id,
+                currency,
+            });
+            return new Response(
+                JSON.stringify({
+                    error: "Unsupported currency",
+                }),
+                {
+                    status: 400,
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                },
+            );
+        }
 
         /**
          * Handle UMK Donation Payment Webhook (DON-*)
@@ -211,7 +251,7 @@ serve(async (req) => {
 
             if (
                 txStatus === "settlement" ||
-                (txStatus === "capture" && body.fraud_status !== "deny")
+                (txStatus === "capture" && body.fraud_status === "accept")
             ) {
                 nextDonationStatus = "paid";
             } else if (txStatus === "expire") {
@@ -249,8 +289,9 @@ serve(async (req) => {
                         updated_at: new Date().toISOString(),
                     })
                     .eq("id", donation.id)
+                    .in("status", ["pending", "expired", "failed"])
                     .select()
-                    .single();
+                    .maybeSingle();
 
             if (updateDonationError) {
                 console.error(

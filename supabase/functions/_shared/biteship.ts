@@ -64,13 +64,20 @@ export async function verifyBiteshipSignature(
   signatureHeader: string | null,
   secretKey: string
 ): Promise<boolean> {
-  if (!signatureHeader || !secretKey) {
+  const trimmedHeader = signatureHeader?.trim() ?? "";
+  const trimmedSecret = secretKey?.trim() ?? "";
+  if (!trimmedHeader || !trimmedSecret) {
     return false;
   }
 
+  // Biteship Dashboard sends the configured custom header secret directly.
+  if (timingSafeEqual(trimmedHeader, trimmedSecret)) {
+    return true;
+  }
+
   try {
-    const computedSignature = await computeHmacSha256(secretKey, rawBody);
-    return timingSafeEqual(computedSignature.toLowerCase(), signatureHeader.trim().toLowerCase());
+    const computedSignature = await computeHmacSha256(trimmedSecret, rawBody);
+    return timingSafeEqual(computedSignature.toLowerCase(), trimmedHeader.toLowerCase());
   } catch (err) {
     console.error("[WHK-001] Webhook signature verification error:", err);
     return false;
@@ -127,7 +134,10 @@ export async function fetchWithExponentialBackoff(
 
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      const response = await fetch(url, options);
+      const response = await fetch(url, {
+        ...options,
+        signal: options.signal ?? AbortSignal.timeout(8000),
+      });
 
       // Retry on HTTP 5xx Server Errors
       if (response.status >= 500 && attempt < delays.length) {
@@ -193,6 +203,7 @@ export async function notifyCriticalBalance(details: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: message }),
+        signal: AbortSignal.timeout(5000),
       });
     } catch (e) {
       console.error("[FIN-002] Failed to dispatch Slack alert:", e);
@@ -212,6 +223,7 @@ export async function notifyCriticalBalance(details: {
           text: message,
           parse_mode: "Markdown",
         }),
+        signal: AbortSignal.timeout(5000),
       });
     } catch (e) {
       console.error("[FIN-002] Failed to dispatch Telegram alert:", e);
@@ -229,6 +241,7 @@ export async function notifyCriticalBalance(details: {
           subject: "[CRITICAL] Biteship Insufficient Balance",
           body: message,
         }),
+        signal: AbortSignal.timeout(5000),
       });
     } catch (e) {
       console.error("[FIN-002] Failed to dispatch Email alert:", e);

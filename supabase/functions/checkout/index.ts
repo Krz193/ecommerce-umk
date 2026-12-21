@@ -1,6 +1,7 @@
 import {serve} from "https://deno.land/std@0.224.0/http/server.ts";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2";
 import {createMidtransTransaction} from "./midtrans.ts";
+import {getCorsHeaders} from "../_shared/cors.ts";
 import {
     isValidLatLng,
     resolveLocalStoreShippingOptions,
@@ -62,23 +63,17 @@ interface BiteshipRateItem {
     price?: number;
 }
 
-const corsHeaders = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-function jsonResponse(data: unknown, status = 200) {
-    return new Response(JSON.stringify(data), {
-        status,
-        headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json",
-        },
-    });
-}
-
 serve(async (req) => {
+    const corsHeaders = getCorsHeaders(req);
+    const jsonResponse = (data: unknown, status = 200) =>
+        new Response(JSON.stringify(data), {
+            status,
+            headers: {
+                ...corsHeaders,
+                "Content-Type": "application/json",
+            },
+        });
+
     if (req.method === "OPTIONS") {
         return new Response("ok", { headers: corsHeaders });
     }
@@ -111,6 +106,12 @@ serve(async (req) => {
             return jsonResponse({error: "Server configuration error"}, 500);
         }
         const dbClient = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey);
+
+        try {
+            await dbClient.rpc("sweep_expired_pending_orders");
+        } catch (sweepErr) {
+            console.warn("sweep_expired_pending_orders warning:", sweepErr);
+        }
 
         // Parse request body (Zero Client Trust: ignore any client-supplied price or discount)
         const body = await req.json();
@@ -206,6 +207,7 @@ serve(async (req) => {
             .eq("cart_id", cart.id);
 
         if (cartItemsError) {
+            console.error("Failed to fetch cart items:", cartItemsError);
             return jsonResponse({error: "Failed to fetch cart items"}, 500);
         }
 
@@ -215,6 +217,10 @@ serve(async (req) => {
 
         // Validate products
         for (const item of cartItems) {
+            if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+                return jsonResponse({error: "Invalid item quantity"}, 400);
+            }
+
             const product = (Array.isArray(item.product) ? item.product[0] : item.product) as unknown as ProductRecord | null | undefined;
 
             if (!product) {
@@ -326,12 +332,20 @@ serve(async (req) => {
             const thumbnail = product.thumbnail_url ??
                 images?.slice().sort((a, b) => Number(a?.sort_order ?? 0) - Number(b?.sort_order ?? 0))?.[0]?.image_url ?? null;
 
-            const regularPrice = Math.round(Number(product.price ?? 0));
+            const regularPrice = Math.round(Number(product.price));
             const flashInfo = flashSaleMap.get(product.id);
-            const salePrice = flashInfo ? Math.round(Number(flashInfo.sale_price ?? regularPrice)) : regularPrice;
+            const salePrice = flashInfo ? Math.round(Number(flashInfo.sale_price ?? regularPrice)) : null;
+
+            if (
+                !Number.isFinite(regularPrice) ||
+                regularPrice <= 0 ||
+                (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0))
+            ) {
+                return jsonResponse({error: `Invalid price for ${product.name}`}, 400);
+            }
 
             let saleQty = 0;
-            if (flashInfo && salePrice < regularPrice) {
+            if (flashInfo && salePrice !== null && salePrice < regularPrice) {
                 const eligibleQty = flashInfo.eligible_qty === null || flashInfo.eligible_qty === undefined
                     ? item.quantity
                     : Math.max(0, Number(flashInfo.eligible_qty));
@@ -340,7 +354,7 @@ serve(async (req) => {
 
             const regularQty = item.quantity - saleQty;
 
-            if (saleQty > 0 && flashInfo) {
+            if (saleQty > 0 && flashInfo && salePrice !== null) {
                 checkoutLines.push({
                     product_id: product.id,
                     product_name: `${product.name} (Flash Sale)`,
@@ -443,11 +457,34 @@ serve(async (req) => {
                 };
             });
 
+            const storePostal = Number(store.postal_code);
+            const destPostal = Number(address.postal_code);
+            const hasOriginPostal = Number.isFinite(storePostal) && storePostal > 0;
+            const hasDestPostal = Number.isFinite(destPostal) && destPostal > 0;
+            const hasOriginArea = typeof store.biteship_area_id === "string" && store.biteship_area_id.trim().length > 0;
+            const hasDestArea = typeof address.biteship_area_id === "string" && address.biteship_area_id.trim().length > 0;
+
+            if (!hasOriginPostal && !hasOriginArea) {
+                return jsonResponse(
+                    {error: "Lokasi pengiriman toko (kode pos atau area) belum lengkap."},
+                    400,
+                );
+            }
+
+            if (!hasDestPostal && !hasDestArea) {
+                return jsonResponse(
+                    {error: "Alamat tujuan belum memiliki kode pos atau area pengiriman yang valid."},
+                    400,
+                );
+            }
+
             const ratesPayload: Record<string, unknown> = {
-                origin_postal_code: Number(store.postal_code) || 12430,
-                destination_postal_code: Number(address.postal_code) || 12950,
                 couriers: requestedCourierCode,
                 items: itemsForRates,
+                ...(hasOriginPostal ? { origin_postal_code: storePostal } : {}),
+                ...(hasDestPostal ? { destination_postal_code: destPostal } : {}),
+                ...(hasOriginArea ? { origin_area_id: store.biteship_area_id } : {}),
+                ...(hasDestArea ? { destination_area_id: address.biteship_area_id } : {}),
             };
 
             if (hasCoords) {
@@ -495,6 +532,12 @@ serve(async (req) => {
             );
 
             if (!matchedBiteship || matchedBiteship.price == null || Number(matchedBiteship.price) < 0) {
+                console.error("Checkout Biteship rate unavailable or mismatch:", {
+                    ratesResOk,
+                    requestedCourierCode,
+                    requestedServiceCode,
+                    liveRatesData,
+                });
                 return jsonResponse(
                     {error: "Layanan kurir yang dipilih tidak tersedia untuk rute pengiriman ini."},
                     400,
@@ -532,12 +575,18 @@ serve(async (req) => {
                 p_code: cleanVoucherCode,
                 p_subtotal: subtotal,
                 p_items: voucherItemsPayload,
+                p_user_id: user.id,
             });
 
             if (vError || !vResult || vResult.valid !== true) {
+                if (vError) {
+                    console.error("validate_and_apply_voucher RPC error:", vError);
+                }
                 return jsonResponse(
                     {
-                        error: vResult?.message || "Kode voucher tidak valid atau sudah tidak berlaku.",
+                        error: (!vError && typeof vResult?.message === "string" && vResult.message)
+                            ? vResult.message
+                            : "Kode voucher tidak valid atau sudah tidak berlaku.",
                     },
                     400,
                 );
@@ -553,7 +602,16 @@ serve(async (req) => {
 
         const totalAmount = Math.max(0, (subtotal - appliedVoucherDiscount) + shippingCost + applicationFee);
 
-        const orderNumber = `ORD-${Date.now()}`;
+        if (totalAmount < 10000) {
+            return jsonResponse(
+                {
+                    error: "Total pembayaran akhir minimal Rp 10.000 untuk pembayaran Virtual Account. Silakan sesuaikan pesanan atau voucher Anda.",
+                },
+                400,
+            );
+        }
+
+        const orderNumber = `ORD-${Date.now()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
         const fullCourierDisplayName = resolvedServiceName
             ? `${resolvedCourierName} - ${resolvedServiceName}`
             : resolvedCourierName;
@@ -609,6 +667,12 @@ serve(async (req) => {
 
         if (orderError || !order) {
             console.error("Order insert error:", orderError);
+            if (orderError?.code === "23505") {
+                return jsonResponse(
+                    {error: "Anda masih memiliki pembayaran yang belum diselesaikan."},
+                    400,
+                );
+            }
             return jsonResponse({error: "Failed to create order"}, 500);
         }
 
@@ -623,6 +687,9 @@ serve(async (req) => {
             );
 
             if (voucherReserveErr || voucherReserved !== true) {
+                if (voucherReserveErr) {
+                    console.error("reserve_voucher_quota RPC error:", voucherReserveErr);
+                }
                 await dbClient.from("orders").delete().eq("id", order.id);
                 return jsonResponse(
                     {error: "Kuota pemakaian voucher baru saja habis. Silakan periksa kembali voucher Anda."},
@@ -645,6 +712,9 @@ serve(async (req) => {
                 );
 
                 if (reserveErr || reserved !== true) {
+                    if (reserveErr) {
+                        console.error("reserve_flash_sale_quota RPC error:", reserveErr);
+                    }
                     await dbClient.rpc("rollback_order_flash_sale_quota", {p_order_id: order.id});
                     await dbClient.rpc("rollback_voucher_quota", {p_order_id: order.id});
                     await dbClient.from("orders").delete().eq("id", order.id);
@@ -688,6 +758,29 @@ serve(async (req) => {
             orderItems.push(insertedItem);
         }
 
+        // Reserve regular product stock atomically
+        const {data: stockReserved, error: stockReserveErr} = await dbClient.rpc(
+            "reserve_order_stock",
+            {p_order_id: order.id},
+        );
+
+        if (stockReserveErr || stockReserved !== true) {
+            if (stockReserveErr) {
+                console.error("reserve_order_stock RPC error:", stockReserveErr);
+            }
+            await dbClient.rpc("rollback_order_flash_sale_quota", {p_order_id: order.id});
+            await dbClient.rpc("rollback_voucher_quota", {p_order_id: order.id});
+            await dbClient.from("order_items").delete().eq("order_id", order.id);
+            await dbClient.from("orders").delete().eq("id", order.id);
+
+            return jsonResponse(
+                {
+                    error: "Stok produk baru saja habis. Silakan muat ulang keranjang Anda.",
+                },
+                409,
+            );
+        }
+
         // Create payment record
         const {data: payment, error: paymentError} = await dbClient
             .from("payments")
@@ -702,6 +795,10 @@ serve(async (req) => {
             .single();
 
         if (paymentError || !payment) {
+            if (paymentError) {
+                console.error("Payment insert error:", paymentError);
+            }
+            await dbClient.rpc("rollback_order_stock", {p_order_id: order.id});
             await dbClient.rpc("rollback_order_flash_sale_quota", {p_order_id: order.id});
             await dbClient.rpc("rollback_voucher_quota", {p_order_id: order.id});
             await dbClient.from("order_items").delete().eq("order_id", order.id);
@@ -767,6 +864,11 @@ serve(async (req) => {
         const midtransResult = await createMidtransTransaction(paymentPayload);
 
         if (!midtransResult.ok) {
+            console.error("Midtrans checkout charge failed:", {
+                status: midtransResult.status,
+                data: midtransResult.data,
+            });
+            await dbClient.rpc("rollback_order_stock", {p_order_id: order.id});
             await dbClient.rpc("rollback_order_flash_sale_quota", {p_order_id: order.id});
             await dbClient.rpc("rollback_voucher_quota", {p_order_id: order.id});
             await dbClient.from("payments").update({status: "failed"}).eq("id", payment.id);
@@ -778,7 +880,6 @@ serve(async (req) => {
             return jsonResponse(
                 {
                     error: "Failed to create Midtrans transaction",
-                    midtrans: midtransResult.data,
                 },
                 500,
             );
@@ -807,6 +908,10 @@ serve(async (req) => {
             .single();
 
         if (paymentUpdateError || !updatedPayment) {
+            if (paymentUpdateError) {
+                console.error("Payment update error:", paymentUpdateError);
+            }
+            await dbClient.rpc("rollback_order_stock", {p_order_id: order.id});
             await dbClient.rpc("rollback_order_flash_sale_quota", {p_order_id: order.id});
             await dbClient.rpc("rollback_voucher_quota", {p_order_id: order.id});
             await dbClient.from("payments").update({status: "failed"}).eq("id", payment.id);

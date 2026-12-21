@@ -440,7 +440,7 @@ entrypoint = "./functions/update-order-status/index.ts"
 
 [functions.check-payment-status]
 enabled = true
-verify_jwt = false
+verify_jwt = true
 import_map = "./functions/check-payment-status/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.
 # Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
@@ -454,3 +454,35 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/send-push/deno.json"
 entrypoint = "./functions/send-push/index.ts"
+
+[functions.biteship-webhook]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/biteship-webhook/index.ts"
+
+[functions.donation-checkout]
+enabled = true
+verify_jwt = true
+import_map = "./functions/donation-checkout/deno.json"
+entrypoint = "./functions/donation-checkout/index.ts"
+
+[functions.shipping-rates]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/shipping-rates/index.ts"
+
+[functions.biteship-areas]
+enabled = true
+verify_jwt = true
+import_map = "./functions/biteship-areas/deno.json"
+entrypoint = "./functions/biteship-areas/index.ts"
+
+[functions.biteship-order]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/biteship-order/index.ts"
+
+[functions.delete-account]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/delete-account/index.ts"
