@@ -141,6 +141,8 @@ export default function ReportsIndex({
                     <FilterField label="Status Pesanan">
                         <select value={draft.order_status} onChange={(e) => setFilter('order_status', e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
                             <option value="">Semua Status</option>
+                            <option value="pending">Menunggu</option>
+                            <option value="confirmed">Dikonfirmasi</option>
                             <option value="processing">Diproses</option>
                             <option value="shipped">Dikirim</option>
                             <option value="completed">Selesai</option>
