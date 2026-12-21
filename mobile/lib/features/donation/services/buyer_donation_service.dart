@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/config/supabase_provider.dart';
+import 'package:mobile/core/utils/error_formatter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class DonationPaymentChannelOption {
   final String code;
@@ -447,39 +452,65 @@ class BuyerDonationService {
       payload['content_id'] = contentId;
     }
 
-    final response = await supabase.functions.invoke(
-      'donation-checkout',
-      body: payload,
-    );
+    try {
+      final response = await supabase.functions
+          .invoke('donation-checkout', body: payload)
+          .timeout(const Duration(seconds: 15));
 
-    if (response.status != 200) {
-      final errData = response.data;
-      final message = errData is Map
-          ? (errData['error'] ?? 'Gagal membuat tagihan VA/QRIS donasi')
-          : 'Gagal membuat tagihan VA/QRIS donasi';
+      if (response.status != 200) {
+        final errData = response.data;
+        final message = errData is Map
+            ? (errData['error'] ?? 'Gagal membuat tagihan VA/QRIS donasi')
+            : 'Gagal membuat tagihan VA/QRIS donasi';
+        throw Exception(message);
+      }
+
+      return Map<String, dynamic>.from(response.data as Map);
+    } on FunctionException catch (fe) {
+      final details = fe.details;
+      final message = details is Map
+          ? (details['error'] ??
+                details['message'] ??
+                'Gagal membuat tagihan VA/QRIS donasi')
+          : (fe.reasonPhrase ?? 'Gagal membuat tagihan VA/QRIS donasi');
       throw Exception(message);
+    } on TimeoutException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
+    } on SocketException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
     }
-
-    return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<Map<String, dynamic>> checkDonationPaymentStatus(
     String donationId,
   ) async {
-    final response = await supabase.functions.invoke(
-      'check-payment-status',
-      body: {'donation_id': donationId},
-    );
+    try {
+      final response = await supabase.functions
+          .invoke('check-payment-status', body: {'donation_id': donationId})
+          .timeout(const Duration(seconds: 15));
 
-    if (response.status != 200) {
-      final errData = response.data;
-      final message = errData is Map
-          ? (errData['error'] ?? 'Gagal memeriksa status pembayaran donasi')
-          : 'Gagal memeriksa status pembayaran donasi';
+      if (response.status != 200) {
+        final errData = response.data;
+        final message = errData is Map
+            ? (errData['error'] ?? 'Gagal memeriksa status pembayaran donasi')
+            : 'Gagal memeriksa status pembayaran donasi';
+        throw Exception(message);
+      }
+
+      return Map<String, dynamic>.from(response.data as Map);
+    } on FunctionException catch (fe) {
+      final details = fe.details;
+      final message = details is Map
+          ? (details['error'] ??
+                details['message'] ??
+                'Gagal memeriksa status pembayaran donasi')
+          : (fe.reasonPhrase ?? 'Gagal memeriksa status pembayaran donasi');
       throw Exception(message);
+    } on TimeoutException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
+    } on SocketException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
     }
-
-    return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<void> updateDonorInfo({

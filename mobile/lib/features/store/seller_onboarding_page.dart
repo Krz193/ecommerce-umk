@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -116,6 +117,14 @@ class _SellerOnboardingPageState extends ConsumerState<SellerOnboardingPage> {
   Future<void> submit() async {
     if (isLoading) return;
     if (!formKey.currentState!.validate()) {
+      return;
+    }
+
+    if (selectedBiteshipAreaId == null &&
+        postalCodeController.text.trim().isEmpty) {
+      setState(() {
+        errorMessage = 'Area pengiriman / kode pos toko wajib dipilih';
+      });
       return;
     }
 
@@ -340,6 +349,21 @@ class _SellerOnboardingPageState extends ConsumerState<SellerOnboardingPage> {
                       controller: postalCodeController,
                       decoration: const InputDecoration(labelText: 'Kode Pos'),
                       keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(5),
+                      ],
+                      validator: (value) {
+                        final trimmed = value?.trim() ?? '';
+                        if (selectedBiteshipAreaId == null && trimmed.isEmpty) {
+                          return 'Pilih area pengiriman atau isi kode pos toko';
+                        }
+                        if (trimmed.isNotEmpty &&
+                            !RegExp(r'^\d{5}$').hasMatch(trimmed)) {
+                          return 'Kode pos harus terdiri dari 5 digit angka';
+                        }
+                        return null;
+                      },
                     ),
 
                     const SizedBox(height: 16),

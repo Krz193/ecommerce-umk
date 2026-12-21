@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
@@ -108,6 +109,16 @@ class _SellerEditStorePageState extends ConsumerState<SellerEditStorePage> {
 
   Future<void> saveStoreProfile() async {
     if (!formKey.currentState!.validate()) return;
+
+    if (selectedBiteshipAreaId == null &&
+        postalCodeController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Area pengiriman / kode pos toko wajib dipilih'),
+        ),
+      );
+      return;
+    }
 
     setState(() => isSaving = true);
 
@@ -268,11 +279,26 @@ class _SellerEditStorePageState extends ConsumerState<SellerEditStorePage> {
               TextFormField(
                 controller: postalCodeController,
                 keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(5),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Kode Pos Toko',
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.markunread_mailbox_outlined),
                 ),
+                validator: (value) {
+                  final trimmed = value?.trim() ?? '';
+                  if (selectedBiteshipAreaId == null && trimmed.isEmpty) {
+                    return 'Pilih area pengiriman atau isi kode pos toko';
+                  }
+                  if (trimmed.isNotEmpty &&
+                      !RegExp(r'^\d{5}$').hasMatch(trimmed)) {
+                    return 'Kode pos harus terdiri dari 5 digit angka';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
               TextFormField(
