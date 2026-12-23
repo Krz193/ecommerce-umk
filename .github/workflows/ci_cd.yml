@@ -52,9 +52,14 @@ jobs:
 
       # Create .env file from GitHub Secrets
       - name: Create .env
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          DONATION_WEB_BASE_URL: ${{ secrets.DONATION_WEB_BASE_URL }}
         run: |
-          printf "SUPABASE_URL=${{ secrets.SUPABASE_URL }}\n" > .env
-          printf "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}\n" >> .env
+          printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" > .env
+          printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY" >> .env
+          printf 'DONATION_WEB_BASE_URL=%s\n' "$DONATION_WEB_BASE_URL" >> .env
       # Install project dependencies
       - name: Install dependencies
         run: flutter pub get
@@ -105,9 +110,14 @@ jobs:
           key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock') }}
 
       - name: Create .env
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          DONATION_WEB_BASE_URL: ${{ secrets.DONATION_WEB_BASE_URL }}
         run: |
-          printf "SUPABASE_URL=${{ secrets.SUPABASE_URL }}\n" > .env
-          printf "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}\n" >> .env
+          printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" > .env
+          printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY" >> .env
+          printf 'DONATION_WEB_BASE_URL=%s\n' "$DONATION_WEB_BASE_URL" >> .env
       - name: Install dependencies
         run: flutter pub get
 
@@ -116,6 +126,7 @@ jobs:
         run: |
           flutter build apk \
           --debug \
+          --dart-define-from-file=.env \
           --build-number=${{ github.run_number }}
       # Upload APK artifact
       - name: Upload APK artifact
@@ -170,18 +181,46 @@ jobs:
 
       # Create .env from GitHub Secrets
       - name: Create .env
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          DONATION_WEB_BASE_URL: ${{ secrets.DONATION_WEB_BASE_URL }}
         run: |
-          printf "SUPABASE_URL=${{ secrets.SUPABASE_URL }}\n" > .env
-          printf "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}\n" >> .env
+          printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" > .env
+          printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY" >> .env
+          printf 'DONATION_WEB_BASE_URL=%s\n' "$DONATION_WEB_BASE_URL" >> .env
       # Install dependencies
       - name: Install dependencies
         run: flutter pub get
+
+      # Configure Android release signing from GitHub Secrets
+      - name: Configure Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "::error::Missing Android release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD, ANDROID_KEY_ALIAS)."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=../upload-keystore.jks
+          EOF
 
       # Build release APK
       - name: Build release APK
         run: |
           flutter build apk \
           --release \
+          --obfuscate \
+          --split-debug-info=build/app/outputs/symbols \
+          --dart-define-from-file=.env \
           --build-number=${{ github.run_number }}
       # Install Firebase CLI
       - name: Install Firebase CLI
