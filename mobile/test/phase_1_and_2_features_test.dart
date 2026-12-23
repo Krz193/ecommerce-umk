@@ -433,7 +433,7 @@ void main() {
       expect(find.text('Status Aktif / Publikasi'), findsNothing);
       expect(find.text('Internal Aplikasi Saja'), findsNothing);
 
-      final submitBtn = find.text('Simpan Konten & Engagement');
+      final submitBtn = find.text('Simpan Konten');
       await tester.ensureVisible(submitBtn);
       await tester.tap(submitBtn);
       await tester.pumpAndSettle();

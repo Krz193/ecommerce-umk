@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/features/notification/models/notification_model.dart';
 import 'package:mobile/features/notification/models/push_payload.dart';
 import 'package:mobile/features/notification/providers/notification_provider.dart';
@@ -30,11 +31,19 @@ class NotificationBellButton extends ConsumerStatefulWidget {
 
 class _NotificationBellButtonState
     extends ConsumerState<NotificationBellButton> {
+  static String? _lastUserId;
   static String? _lastBannerNotificationId;
   bool _initialized = false;
 
   @override
   Widget build(BuildContext context) {
+    final currentUserId = ref.watch(currentUserProvider)?.id;
+    if (_lastUserId != currentUserId) {
+      _lastUserId = currentUserId;
+      _lastBannerNotificationId = null;
+      _initialized = false;
+    }
+
     final unreadCount = ref.watch(unreadNotificationCountProvider);
 
     ref.listen<AsyncValue<List<AppNotificationModel>>>(
@@ -47,7 +56,7 @@ class _NotificationBellButtonState
         final latestUnread = items.where((n) => !n.isRead).firstOrNull;
         if (!_initialized) {
           _initialized = true;
-          if (latestUnread != null && _lastBannerNotificationId == null) {
+          if (latestUnread != null) {
             _lastBannerNotificationId = latestUnread.id;
           }
           return;
@@ -58,8 +67,10 @@ class _NotificationBellButtonState
           return;
         }
 
+        final isFresh =
+            DateTime.now().difference(latestUnread.createdAt).inSeconds <= 60;
         _lastBannerNotificationId = latestUnread.id;
-        if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+        if (!isFresh || !mounted || ModalRoute.of(context)?.isCurrent != true) {
           return;
         }
 
@@ -95,6 +106,9 @@ class _NotificationBellButtonState
                 label: 'Lihat',
                 textColor: AppColors.accent,
                 onPressed: () {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).clearSnackBars();
+                  }
                   ref
                       .read(notificationServiceProvider)
                       .markAsRead(latestUnread.id)

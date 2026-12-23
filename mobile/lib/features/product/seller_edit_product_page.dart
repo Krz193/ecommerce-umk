@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:mobile/core/utils/date_formatter.dart';
+import 'package:mobile/core/utils/error_formatter.dart';
 import 'package:mobile/features/product/models/category_model.dart';
 import 'package:mobile/features/product/models/product_model.dart';
 import 'package:mobile/features/product/models/stock_movement_model.dart';
@@ -12,6 +16,10 @@ import 'package:mobile/features/product/providers/category_provider.dart';
 import 'package:mobile/features/product/providers/product_provider.dart';
 import 'package:mobile/features/product/providers/seller_product_provider.dart';
 import 'package:mobile/features/store/providers/store_provider.dart';
+
+const int _maxSafeProductPrice = 1000000000;
+const int _maxSafeProductStock = 1000000;
+const int _maxSafeProductWeight = 1000000;
 
 class SellerEditProductPage extends ConsumerStatefulWidget {
   final String productId;
@@ -31,6 +39,8 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
   final priceController = TextEditingController();
 
   final stockController = TextEditingController();
+
+  final weightController = TextEditingController();
 
   final productTypeController = TextEditingController();
 
@@ -72,6 +82,7 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
     nameController.dispose();
     priceController.dispose();
     stockController.dispose();
+    weightController.dispose();
     productTypeController.dispose();
     sizeController.dispose();
     colorController.dispose();
@@ -89,6 +100,7 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
     nameController.text = product.name;
     priceController.text = product.price.toString();
     stockController.text = product.stock.toString();
+    weightController.text = product.weight?.toString() ?? '';
     productTypeController.text = product.productType ?? '';
     sizeController.text = product.size ?? '';
     colorController.text = product.color ?? '';
@@ -153,6 +165,16 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
         throw Exception('Nama produk harus berisi huruf atau angka yang valid');
       }
 
+      final price = int.tryParse(priceController.text.trim());
+      final weight = int.tryParse(weightController.text.trim());
+
+      if (price == null || price <= 0 || price > _maxSafeProductPrice) {
+        throw Exception('Harga harus antara Rp 1 hingga Rp 1.000.000.000');
+      }
+      if (weight == null || weight < 1 || weight > _maxSafeProductWeight) {
+        throw Exception('Berat produk harus antara 1 hingga 1.000.000 gram');
+      }
+
       final sellerProductService = ref.read(sellerProductServiceProvider);
 
       await sellerProductService.updateProduct(
@@ -160,7 +182,8 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
         storeId: product.storeId,
         name: nameController.text.trim(),
         slug: slug,
-        price: int.parse(priceController.text.trim()),
+        price: price,
+        weight: weight,
         categoryId: selectedCategoryId!,
         status: product.status,
         productType: productTypeController.text.trim().isEmpty
@@ -278,14 +301,10 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
     }
   }
 
-  Future<void> uploadImage(ProductModel product) async {
-    final image = await imagePicker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 82,
-      maxWidth: 1600,
-    );
+  bool get _isImageMutationLocked => isUploadingImage || isUpdatingStatus;
 
-    if (image == null) {
+  Future<void> uploadImage(ProductModel product) async {
+    if (_isImageMutationLocked) {
       return;
     }
 
@@ -295,9 +314,36 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
     });
 
     try {
+      final XFile? image;
+      try {
+        image = await imagePicker.pickImage(
+          source: ImageSource.gallery,
+          imageQuality: 82,
+          maxWidth: 1600,
+        );
+      } on PlatformException catch (error) {
+        final code = error.code.toLowerCase();
+        final isPermissionError =
+            code.contains('denied') ||
+            code.contains('permission') ||
+            code.contains('access');
+        final message = isPermissionError
+            ? 'Izin akses galeri ditolak. Silakan aktifkan izin foto/galeri di Pengaturan perangkat Anda.'
+            : 'Gagal membuka galeri (${error.message ?? error.code}). Silakan coba lagi.';
+        throw Exception(message);
+      }
+
+      if (image == null) {
+        return;
+      }
+
       final sellerProductService = ref.read(sellerProductServiceProvider);
-      final bytes = await image.readAsBytes();
-      final extension = image.name.split('.').last;
+      final bytes = await image.readAsBytes().timeout(
+        const Duration(seconds: 20),
+      );
+      final extension = image.name.contains('.')
+          ? image.name.split('.').last
+          : 'jpg';
 
       final productImage = await sellerProductService.addProductImage(
         productId: product.id,
@@ -324,6 +370,34 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Foto produk berhasil diunggah')));
+    } on TimeoutException catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      final message = formatUserFriendlyError(error);
+
+      setState(() {
+        errorMessage = message;
+      });
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } on SocketException catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      final message = formatUserFriendlyError(error);
+
+      setState(() {
+        errorMessage = message;
+      });
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (!mounted) {
         return;
@@ -348,6 +422,10 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
   }
 
   Future<void> setThumbnail(ProductModel product, String imageId) async {
+    if (_isImageMutationLocked) {
+      return;
+    }
+
     setState(() {
       isUpdatingStatus = true;
       errorMessage = null;
@@ -395,6 +473,10 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
   }
 
   Future<void> deleteImage(ProductModel product, String imageId) async {
+    if (_isImageMutationLocked) {
+      return;
+    }
+
     setState(() {
       isUploadingImage = true;
       errorMessage = null;
@@ -777,8 +859,39 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
                     return 'Harga wajib diisi';
                   }
 
-                  if (int.parse(value.trim()) <= 0) {
+                  final parsed = int.tryParse(value.trim());
+                  if (parsed == null || parsed > _maxSafeProductPrice) {
+                    return 'Harga tidak valid (maksimal Rp 1.000.000.000)';
+                  }
+                  if (parsed <= 0) {
                     return 'Harga harus lebih dari Rp 0';
+                  }
+
+                  return null;
+                },
+              ),
+
+              const SizedBox(height: 16),
+
+              TextFormField(
+                controller: weightController,
+                decoration: const InputDecoration(
+                  labelText: 'Berat Produk (gram)',
+                  hintText: 'Contoh: 250',
+                ),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Berat produk wajib diisi';
+                  }
+
+                  final parsed = int.tryParse(value.trim());
+                  if (parsed == null || parsed > _maxSafeProductWeight) {
+                    return 'Berat produk tidak valid (maksimal 1.000.000 gram)';
+                  }
+                  if (parsed < 1) {
+                    return 'Berat produk minimal 1 gram';
                   }
 
                   return null;
@@ -1097,7 +1210,9 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
               ),
             ),
             OutlinedButton.icon(
-              onPressed: isUploadingImage ? null : () => uploadImage(product),
+              onPressed: _isImageMutationLocked
+                  ? null
+                  : () => uploadImage(product),
               icon: isUploadingImage
                   ? const SizedBox(
                       width: 16,
@@ -1179,7 +1294,7 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
                     else
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: isUpdatingStatus
+                          onPressed: _isImageMutationLocked
                               ? null
                               : () => setThumbnail(product, image.id),
                           child: const Text('Jadikan Sampul Utama'),
@@ -1188,7 +1303,7 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
                     const SizedBox(width: 8),
                     IconButton(
                       tooltip: 'Hapus foto',
-                      onPressed: isUploadingImage
+                      onPressed: _isImageMutationLocked
                           ? null
                           : () => deleteImage(product, image.id),
                       icon: const Icon(Icons.delete_outline),
@@ -1263,9 +1378,14 @@ class _StockInDialogState extends State<_StockInDialog> {
       return;
     }
 
+    final quantity = int.tryParse(quantityController.text.trim());
+    if (quantity == null || quantity <= 0 || quantity > _maxSafeProductStock) {
+      return;
+    }
+
     Navigator.of(context).pop(
       _StockInDialogResult(
-        quantity: int.parse(quantityController.text.trim()),
+        quantity: quantity,
         note: noteController.text.trim(),
       ),
     );
@@ -1293,7 +1413,11 @@ class _StockInDialogState extends State<_StockInDialog> {
                   return 'Jumlah barang masuk wajib diisi';
                 }
 
-                if (int.parse(value.trim()) <= 0) {
+                final parsed = int.tryParse(value.trim());
+                if (parsed == null || parsed > _maxSafeProductStock) {
+                  return 'Jumlah tidak valid (maksimal 1.000.000)';
+                }
+                if (parsed <= 0) {
                   return 'Jumlah harus lebih dari 0';
                 }
 
@@ -1372,9 +1496,14 @@ class _StockAdjustmentDialogState extends State<_StockAdjustmentDialog> {
       return;
     }
 
+    final newStock = int.tryParse(stockController.text.trim());
+    if (newStock == null || newStock < 0 || newStock > _maxSafeProductStock) {
+      return;
+    }
+
     Navigator.of(context).pop(
       _StockAdjustmentDialogResult(
-        newStock: int.parse(stockController.text.trim()),
+        newStock: newStock,
         reason: reasonController.text.trim(),
       ),
     );
@@ -1402,7 +1531,12 @@ class _StockAdjustmentDialogState extends State<_StockAdjustmentDialog> {
                   return 'Jumlah stok baru wajib diisi';
                 }
 
-                if (int.parse(value.trim()) == widget.currentStock) {
+                final parsed = int.tryParse(value.trim());
+                if (parsed == null || parsed < 0 || parsed > _maxSafeProductStock) {
+                  return 'Jumlah stok harus antara 0 hingga 1.000.000';
+                }
+
+                if (parsed == widget.currentStock) {
                   return 'Jumlah stok baru harus berbeda dari stok saat ini';
                 }
 
@@ -1488,9 +1622,16 @@ class _StockOpnameDialogState extends State<_StockOpnameDialog> {
       return;
     }
 
+    final countedStock = int.tryParse(countedStockController.text.trim());
+    if (countedStock == null ||
+        countedStock < 0 ||
+        countedStock > _maxSafeProductStock) {
+      return;
+    }
+
     Navigator.of(context).pop(
       _StockOpnameDialogResult(
-        countedStock: int.parse(countedStockController.text.trim()),
+        countedStock: countedStock,
         note: noteController.text.trim(),
       ),
     );
@@ -1524,7 +1665,12 @@ class _StockOpnameDialogState extends State<_StockOpnameDialog> {
                   return 'Jumlah fisik hasil hitung wajib diisi';
                 }
 
-                if (int.parse(value.trim()) == widget.currentStock) {
+                final parsed = int.tryParse(value.trim());
+                if (parsed == null || parsed < 0 || parsed > _maxSafeProductStock) {
+                  return 'Jumlah fisik harus antara 0 hingga 1.000.000';
+                }
+
+                if (parsed == widget.currentStock) {
                   return 'Hasil hitung harus berbeda dari stok sistem untuk dicatat sebagai selisih';
                 }
 

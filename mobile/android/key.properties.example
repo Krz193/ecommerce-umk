@@ -1,0 +1,6 @@
+# Salin file ini menjadi `mobile/android/key.properties` untuk build Play Store (`flutter build appbundle --release`).
+# JANGAN PERNAH meng-commit `key.properties` atau file `.jks`/`.keystore` ke Git.
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=upload
+storeFile=../upload-keystore.jks

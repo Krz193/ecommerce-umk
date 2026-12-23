@@ -6,9 +6,11 @@ const statusTone: Record<string, 'default' | 'secondary' | 'destructive' | 'outl
     paid: 'default',
     completed: 'default',
     resolved: 'default',
+    distributed: 'default',
     requested: 'secondary',
     open: 'secondary',
     pending: 'secondary',
+    confirmed: 'secondary',
     processing: 'secondary',
     reviewing: 'secondary',
     draft: 'outline',
@@ -18,6 +20,7 @@ const statusTone: Record<string, 'default' | 'secondary' | 'destructive' | 'outl
     expired: 'destructive',
     rejected: 'destructive',
     suspended: 'destructive',
+    refunded: 'destructive',
 };
 
 export function StatusBadge({ status }: { status: string | null | undefined }) {

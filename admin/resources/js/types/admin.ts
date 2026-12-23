@@ -198,3 +198,25 @@ export type NotificationRow = {
     user_role: string | null;
     user_email: string | null;
 };
+
+export type DonationDisbursementRow = {
+    id: string;
+    store_id: string;
+    disbursed_at: string | null;
+    amount: number;
+    note: string;
+    proof_photo_url: string;
+    created_by_admin_email: string | null;
+    created_at: string | null;
+};
+
+export type DonationStoreSummaryRow = {
+    store_id: string;
+    store_name: string;
+    store_status: string;
+    total_in: number;
+    total_out: number;
+    remaining_balance: number;
+    donor_count: number;
+    disbursements: DonationDisbursementRow[];
+};

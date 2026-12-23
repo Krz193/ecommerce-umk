@@ -1,10 +1,6 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { getCorsHeaders } from "../_shared/cors.ts";
 
 interface BiteshipAreaItem {
   id: string;
@@ -33,6 +29,7 @@ interface NormalizedArea {
 }
 
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req, "GET, POST, OPTIONS");
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -75,8 +72,9 @@ serve(async (req) => {
 
     const apiKey = Deno.env.get("BITESHIP_API_KEY");
     if (!apiKey) {
+      console.error("biteship-areas: BITESHIP_API_KEY is not configured");
       return new Response(
-        JSON.stringify({ error: "BITESHIP_API_KEY not configured" }),
+        JSON.stringify({ error: "Server configuration error", areas: [] }),
         {
           status: 500,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -118,6 +116,7 @@ serve(async (req) => {
       >;
     } catch (fetchErr: unknown) {
       clearTimeout(timeoutId);
+      console.error("Biteship areas fetch error:", fetchErr);
       const errObj = fetchErr as Error;
       const isTimeout =
         errObj.name === "AbortError" || errObj.message?.includes("abort");
@@ -126,7 +125,7 @@ serve(async (req) => {
         JSON.stringify({
           error: isTimeout
             ? "Pencarian area Biteship melebihi batas waktu (timeout)."
-            : `Gagal mencari area: ${errObj.message || "Gangguan jaringan"}`,
+            : "Gagal mencari area karena gangguan jaringan. Silakan coba lagi.",
           areas: [],
         }),
         {
@@ -151,16 +150,15 @@ serve(async (req) => {
     }
 
     if (!biteshipRes.ok || !biteshipData.areas) {
+      console.error("Biteship areas API error:", biteshipRes.status, biteshipData);
       return new Response(
         JSON.stringify({
           success: false,
-          error:
-            String(biteshipData.error || biteshipData.message) ||
-            "Gagal mengambil daftar area dari Biteship",
+          error: "Gagal mengambil daftar area pengiriman. Silakan coba lagi.",
           areas: [],
         }),
         {
-          status: biteshipRes.status || 400,
+          status: biteshipRes.status >= 400 ? biteshipRes.status : 502,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         }
       );
@@ -188,9 +186,10 @@ serve(async (req) => {
       }
     );
   } catch (err: unknown) {
+    console.error("biteship-areas error:", err);
     return new Response(
       JSON.stringify({
-        error: (err as Error).message || "Internal server error",
+        error: "Internal server error",
         areas: [],
       }),
       {

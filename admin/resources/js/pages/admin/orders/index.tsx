@@ -47,6 +47,7 @@ export default function OrdersIndex({ orders, filters }: OrdersIndexProps) {
                             <select className="h-9 rounded-md border bg-background px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value)}>
                                 <option value="">All orders</option>
                                 <option value="pending">Pending</option>
+                                <option value="confirmed">Confirmed</option>
                                 <option value="processing">Processing</option>
                                 <option value="shipped">Shipped</option>
                                 <option value="completed">Completed</option>
@@ -58,6 +59,7 @@ export default function OrdersIndex({ orders, filters }: OrdersIndexProps) {
                                 <option value="paid">Paid</option>
                                 <option value="failed">Failed</option>
                                 <option value="expired">Expired</option>
+                                <option value="refunded">Refunded</option>
                             </select>
                             <Button type="submit">
                                 <Search />

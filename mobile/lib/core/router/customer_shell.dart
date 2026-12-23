@@ -29,28 +29,45 @@ class CustomerShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final location = GoRouterState.of(context).matchedLocation;
     final currentIndex = selectedIndex(context);
+    final isHome = location == '/home';
 
-    return Scaffold(
-      body: child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: currentIndex,
-        onDestinationSelected: (index) {
-          final tab = tabs[index];
+    return PopScope(
+      canPop: isHome,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (context.canPop()) {
+          context.pop();
+          return;
+        }
+        if (location.startsWith('/account/')) {
+          context.go('/account');
+          return;
+        }
+        context.go('/home');
+      },
+      child: Scaffold(
+        body: child,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: currentIndex,
+          onDestinationSelected: (index) {
+            final tab = tabs[index];
 
-          if (index == currentIndex) {
-            return;
-          }
+            if (index == currentIndex) {
+              return;
+            }
 
-          context.go(tab.path);
-        },
-        destinations: tabs.map((tab) {
-          return NavigationDestination(
-            icon: Icon(tab.icon),
-            selectedIcon: Icon(tab.activeIcon),
-            label: tab.label,
-          );
-        }).toList(),
+            context.go(tab.path);
+          },
+          destinations: tabs.map((tab) {
+            return NavigationDestination(
+              icon: Icon(tab.icon),
+              selectedIcon: Icon(tab.activeIcon),
+              label: tab.label,
+            );
+          }).toList(),
+        ),
       ),
     );
   }

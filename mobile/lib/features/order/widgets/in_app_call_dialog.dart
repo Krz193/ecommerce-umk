@@ -39,6 +39,8 @@ class _InAppCallDialogState extends State<InAppCallDialog> {
   String _statusMessage = 'Menyiapkan saluran suara terenkripsi (WebRTC)...';
   bool _isMuted = false;
   bool _isSpeakerOn = false;
+  bool _micPermissionFailed = false;
+  String? _micWarningMessage;
   int _elapsedSeconds = 0;
   final String _sessionId = DateTime.now().millisecondsSinceEpoch.toString();
   String _verifiedCallerRole = '';
@@ -130,6 +132,7 @@ class _InAppCallDialogState extends State<InAppCallDialog> {
             event: 'call-end',
             callback: (payload) {
               if (payload['sender_session'] == _sessionId) return;
+              unawaited(_cleanupCall(sendHangup: false));
               if (!mounted) return;
               setState(() {
                 _callState = 'ended';
@@ -170,14 +173,28 @@ class _InAppCallDialogState extends State<InAppCallDialog> {
           },
           'video': false,
         });
+        if (_localStream == null || _localStream!.getAudioTracks().isEmpty) {
+          _micPermissionFailed = true;
+          _isMuted = true;
+          _micWarningMessage =
+              'Mikrofon tidak terdeteksi. Anda masih dapat mendengar lawan bicara, namun suara Anda tidak terkirim.';
+        }
       } catch (_) {
-        // Fallback if running on simulator/desktop without microphone hardware
+        // Fallback if microphone permission is denied or hardware is unavailable
         _localStream = null;
+        _micPermissionFailed = true;
+        _isMuted = true;
+        _micWarningMessage =
+            'Izin mikrofon ditolak atau mikrofon tidak tersedia. Aktifkan izin mikrofon di Pengaturan agar suara Anda terdengar.';
       }
 
       if (!mounted || _isCleanedUp) {
         await _cleanupCall(sendHangup: false);
         return;
+      }
+
+      if (_micPermissionFailed) {
+        setState(() {});
       }
 
       // 4. Create PeerConnection (include server-provided TURN/ICE servers if any)
@@ -403,11 +420,19 @@ class _InAppCallDialogState extends State<InAppCallDialog> {
   }
 
   void _toggleMute() {
+    if (_micPermissionFailed || _localStream == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Mikrofon tidak tersedia atau izin mikrofon belum diberikan.',
+          ),
+        ),
+      );
+      return;
+    }
     setState(() => _isMuted = !_isMuted);
-    if (_localStream != null) {
-      for (final track in _localStream!.getAudioTracks()) {
-        Helper.setMicrophoneMute(_isMuted, track);
-      }
+    for (final track in _localStream!.getAudioTracks()) {
+      Helper.setMicrophoneMute(_isMuted, track);
     }
   }
 
@@ -572,6 +597,43 @@ class _InAppCallDialogState extends State<InAppCallDialog> {
                 fontWeight: FontWeight.bold,
               ),
             ),
+            if (_micPermissionFailed) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade900.withAlpha(80),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.amberAccent.withAlpha(170)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.mic_off_rounded,
+                      color: Colors.amberAccent,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _micWarningMessage ??
+                            'Izin mikrofon ditolak atau mikrofon tidak tersedia. Suara Anda tidak terdengar oleh lawan bicara.',
+                        style: const TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
 
             // Call Controls Row (Mute, Speaker, End Call)

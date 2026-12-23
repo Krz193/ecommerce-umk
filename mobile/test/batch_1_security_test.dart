@@ -215,8 +215,8 @@ void main() {
       expect(isOrderEligibleForBuyerRefund(status: 'processing', paymentStatus: 'expired'), isFalse);
       expect(isOrderEligibleForBuyerRefund(status: 'processing', paymentStatus: 'paid'), isTrue);
       expect(isOrderEligibleForBuyerRefund(status: 'shipped', paymentStatus: 'paid'), isTrue);
-      expect(isOrderEligibleForBuyerRefund(status: 'delivered', paymentStatus: 'paid'), isTrue);
-      expect(isOrderEligibleForBuyerRefund(status: 'completed', paymentStatus: 'paid'), isFalse);
+      expect(isOrderEligibleForBuyerRefund(status: 'delivered', paymentStatus: 'paid'), isFalse);
+      expect(isOrderEligibleForBuyerRefund(status: 'completed', paymentStatus: 'paid'), isTrue);
       expect(isOrderEligibleForBuyerRefund(status: 'cancelled', paymentStatus: 'paid'), isFalse);
 
       expect(isOrderEligibleForSellerRefund(status: 'pending', paymentStatus: 'pending'), isFalse);

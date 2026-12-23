@@ -5,11 +5,59 @@ import 'package:mobile/core/config/supabase_provider.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/assistant/providers/assistant_providers.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
+import 'package:mobile/features/auth/providers/saved_accounts_provider.dart';
 import 'package:mobile/features/notification/services/push_notification_service.dart';
 import 'package:mobile/features/store/providers/store_provider.dart';
 
-class AccountPage extends ConsumerWidget {
+class AccountPage extends ConsumerStatefulWidget {
   const AccountPage({super.key});
+
+  @override
+  ConsumerState<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends ConsumerState<AccountPage> {
+  bool _isDeletingAccount = false;
+
+  Future<void> _confirmAndDeleteAccount() async {
+    if (_isDeletingAccount) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _DeleteAccountConfirmDialog(),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isDeletingAccount = true;
+    });
+
+    try {
+      await ref.read(authServiceProvider).deleteAccount();
+      ref.invalidate(savedAccountsProvider);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Akun Anda berhasil dihapus.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isDeletingAccount = false;
+        });
+      }
+    }
+  }
 
   Future<void> logout(BuildContext context) async {
     final confirm = await showDialog<bool>(
@@ -41,7 +89,7 @@ class AccountPage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final appUser = ref.watch(appUserProvider);
     final currentUser = appUser.asData?.value;
 
@@ -312,7 +360,7 @@ class AccountPage extends ConsumerWidget {
           ),
           const SizedBox(height: 24),
 
-          // Section 5: Logout
+          // Section 5: Logout & Hapus Akun
           buildActionCard(
             children: [
               buildActionTile(
@@ -322,6 +370,29 @@ class AccountPage extends ConsumerWidget {
                 subtitle: 'Sign out dari sesi ini',
                 textColor: AppColors.error,
                 onTap: () => logout(context),
+              ),
+              Divider(
+                height: 1,
+                indent: 66,
+                endIndent: 16,
+                color: Colors.grey.shade200,
+              ),
+              buildActionTile(
+                icon: Icons.delete_forever_outlined,
+                iconColor: AppColors.error,
+                title: 'Hapus Akun',
+                subtitle: _isDeletingAccount
+                    ? 'Menghapus akun...'
+                    : 'Hapus akun dan data secara permanen',
+                textColor: AppColors.error,
+                trailing: _isDeletingAccount
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                onTap: _isDeletingAccount ? null : _confirmAndDeleteAccount,
               ),
             ],
           ),
@@ -365,8 +436,9 @@ class AccountPage extends ConsumerWidget {
     required Color iconColor,
     required String title,
     required String subtitle,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
     Color? textColor,
+    Widget? trailing,
   }) {
     return InkWell(
       borderRadius: BorderRadius.circular(16),
@@ -407,7 +479,11 @@ class AccountPage extends ConsumerWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+            trailing ??
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textMuted,
+                ),
           ],
         ),
       ),
@@ -518,5 +594,71 @@ class AccountPage extends ConsumerWidget {
         }
       }
     }
+  }
+}
+
+class _DeleteAccountConfirmDialog extends StatefulWidget {
+  const _DeleteAccountConfirmDialog();
+
+  @override
+  State<_DeleteAccountConfirmDialog> createState() =>
+      _DeleteAccountConfirmDialogState();
+}
+
+class _DeleteAccountConfirmDialogState
+    extends State<_DeleteAccountConfirmDialog> {
+  final TextEditingController _confirmController = TextEditingController();
+
+  @override
+  void dispose() {
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMatched = _confirmController.text.trim() == 'HAPUS';
+    return AlertDialog(
+      title: const Text('Hapus Akun Permanen?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Tindakan ini bersifat permanen dan tidak dapat dibatalkan. Profil, alamat, keranjang, dan sesi Anda akan dihapus.',
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Ketik HAPUS untuk melanjutkan:',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _confirmController,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              hintText: 'HAPUS',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: isMatched ? () => Navigator.of(context).pop(true) : null,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.error,
+            foregroundColor: Colors.white,
+          ),
+          child: const Text('Hapus Akun'),
+        ),
+      ],
+    );
   }
 }

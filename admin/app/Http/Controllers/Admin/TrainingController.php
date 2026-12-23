@@ -180,6 +180,8 @@ class TrainingController extends Controller
 
     public function removeParticipant(Request $request, Training $training, TrainingParticipant $participant, AdminAuditLogger $auditLogger): RedirectResponse
     {
+        abort_unless($participant->training_id === $training->id, 404);
+
         $id = $participant->id;
         $participant->delete();
 

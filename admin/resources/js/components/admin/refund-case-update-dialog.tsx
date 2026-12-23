@@ -17,6 +17,9 @@ export function RefundCaseUpdateDialog({ refundCase }: { refundCase: RefundCaseR
     const [status, setStatus] = useState(refundCase.status);
     const [reason, setReason] = useState('');
     const [adminNotes, setAdminNotes] = useState(refundCase.admin_notes || '');
+    const [restoreStock, setRestoreStock] = useState(false);
+
+    const showRestoreStockOption = status === 'resolved' && refundCase.status !== 'resolved';
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -31,8 +34,10 @@ export function RefundCaseUpdateDialog({ refundCase }: { refundCase: RefundCaseR
             status,
             reason: trimmedReason,
             admin_notes: adminNotes,
+            restore_stock: showRestoreStockOption ? restoreStock : false,
         });
         setReason('');
+        setRestoreStock(false);
         setOpen(false);
     }
 
@@ -58,6 +63,22 @@ export function RefundCaseUpdateDialog({ refundCase }: { refundCase: RefundCaseR
                                 <option value="rejected">Rejected</option>
                             </select>
                         </div>
+                        {showRestoreStockOption && (
+                            <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
+                                <input
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4"
+                                    checked={restoreStock}
+                                    onChange={(event) => setRestoreStock(event.target.checked)}
+                                />
+                                <span>
+                                    <span className="font-medium">Kembalikan stok produk ke etalase</span>
+                                    <span className="block text-xs text-muted-foreground">
+                                        Pesanan otomatis dibatalkan &amp; ditandai refunded. Centang hanya jika barang masih layak jual kembali.
+                                    </span>
+                                </span>
+                            </label>
+                        )}
                         <div>
                             <label className="mb-1 block text-sm font-medium">Reason</label>
                             <textarea

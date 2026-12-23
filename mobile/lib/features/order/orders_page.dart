@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,7 +33,9 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
     }
 
     refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
-      debugPrint('refreshing orders page');
+      if (kDebugMode) {
+        debugPrint('refreshing orders page');
+      }
 
       ref.invalidate(ordersProvider);
     });
@@ -75,7 +78,9 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
 
       lastResumeRefresh = now;
 
-      debugPrint('app resumed -> refresh orders');
+      if (kDebugMode) {
+        debugPrint('app resumed -> refresh orders');
+      }
 
       ref.invalidate(ordersProvider);
     }
@@ -85,12 +90,12 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
     switch (status) {
       case 'paid':
       case 'completed':
-      case 'delivered':
         return Colors.green;
 
       case 'shipped':
         return Colors.blue;
 
+      case 'confirmed':
       case 'processing':
         return Colors.teal;
 
@@ -117,13 +122,13 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
     if (order.paymentStatus == 'pending') {
       return Colors.orange;
     }
-    if (order.status == 'completed' || order.status == 'delivered') {
+    if (order.status == 'completed') {
       return Colors.green;
     }
     if (order.status == 'shipped') {
       return Colors.blue;
     }
-    if (order.status == 'processing') {
+    if (order.status == 'confirmed' || order.status == 'processing') {
       return Colors.teal;
     }
     return getStatusColor(order.paymentStatus);
@@ -138,16 +143,16 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
       return 'Selesaikan pembayaran untuk pesanan ${order.orderNumber}';
     }
 
+    if (order.status == 'confirmed') {
+      return 'Pesanan ${order.orderNumber} telah dikonfirmasi';
+    }
+
     if (order.paymentStatus == 'paid' && order.status == 'processing') {
       return 'Pesanan ${order.orderNumber} sedang disiapkan oleh penjual';
     }
 
     if (order.status == 'shipped') {
       return 'Pesanan ${order.orderNumber} sedang dalam pengiriman';
-    }
-
-    if (order.status == 'delivered') {
-      return 'Pesanan ${order.orderNumber} telah tiba di tujuan';
     }
 
     if (order.status == 'completed') {
@@ -170,16 +175,16 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
       return 'Menunggu Pembayaran';
     }
 
+    if (order.status == 'confirmed') {
+      return 'Dikonfirmasi';
+    }
+
     if (order.paymentStatus == 'paid' && order.status == 'processing') {
       return 'Diproses Penjual';
     }
 
     if (order.status == 'shipped') {
       return 'Dikirim';
-    }
-
-    if (order.status == 'delivered') {
-      return 'Tiba di Tujuan';
     }
 
     if (order.status == 'completed') {

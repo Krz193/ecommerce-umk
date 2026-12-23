@@ -34,6 +34,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedPlatform = 'all';
   String _searchQuery = '';
+  final Set<String> _syncingIds = <String>{};
 
   static const List<Map<String, String>> _platformFilters = [
     {'id': 'all', 'label': 'Semua'},
@@ -42,7 +43,6 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
     {'id': 'youtube', 'label': 'YouTube'},
     {'id': 'facebook', 'label': 'Facebook'},
     {'id': 'whatsapp', 'label': 'WhatsApp'},
-    {'id': 'marketplace', 'label': 'Marketplace'},
   ];
 
   @override
@@ -509,6 +509,90 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
     );
   }
 
+  Future<void> _syncContent(
+    StoreContentModel item,
+    String currentStoreId,
+  ) async {
+    if (_syncingIds.contains(item.id)) return;
+    setState(() => _syncingIds.add(item.id));
+    try {
+      final service = ref.read(assistantServiceProvider);
+      await service.syncContentEngagement(item.id);
+      ref.invalidate(storeContentsProvider(currentStoreId));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Sinkronisasi "${item.title}" selesai.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gagal sinkronisasi: ${formatUserFriendlyError(e)}',
+            ),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _syncingIds.remove(item.id));
+      }
+    }
+  }
+
+  Widget _buildSyncStatusBadge(StoreContentModel item) {
+    final Color bg;
+    final Color fg;
+    final IconData icon;
+    switch (item.syncStatus) {
+      case 'synced':
+        bg = Colors.green.shade50;
+        fg = Colors.green.shade800;
+        icon = Icons.check_circle_outline;
+      case 'unsupported':
+        bg = Colors.grey.shade200;
+        fg = Colors.grey.shade800;
+        icon = Icons.block_outlined;
+      case 'failed':
+      case 'error':
+        bg = Colors.red.shade50;
+        fg = Colors.red.shade800;
+        icon = Icons.error_outline;
+      case 'pending':
+      default:
+        bg = Colors.amber.shade50;
+        fg = Colors.amber.shade900;
+        icon = Icons.schedule;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            item.syncStatusLabel,
+            style: TextStyle(
+              color: fg,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildContentCard(
     BuildContext context,
     StoreContentModel item,
@@ -518,6 +602,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
         item.externalUrl != null && item.externalUrl!.trim().isNotEmpty;
     final hasProduct =
         item.productName != null && item.productName!.trim().isNotEmpty;
+    final isSyncing = _syncingIds.contains(item.id);
 
     return Card(
       elevation: 2,
@@ -738,16 +823,27 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Performa Engagement',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey.shade700,
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Performa Engagement',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.grey.shade700,
+                                ),
+                              ),
+                              _buildSyncStatusBadge(item),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 6),
                         Text(
-                          '${item.totalInteractions} Total Interaksi',
+                          '${item.totalInteractions} Interaksi',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -783,9 +879,61 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                         ),
                       ],
                     ),
+                    if (item.lastSyncedAt != null ||
+                        (item.syncError != null &&
+                            item.syncError!.trim().isNotEmpty)) ...[
+                      const SizedBox(height: 8),
+                      if (item.lastSyncedAt != null)
+                        Text(
+                          'Terakhir sinkron: ${DateFormatter.format(item.lastSyncedAt!)}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      if (item.syncError != null &&
+                          item.syncError!.trim().isNotEmpty)
+                        Text(
+                          item.syncError!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.red.shade700,
+                          ),
+                        ),
+                    ],
                   ],
                 ),
               ),
+
+              if (!widget.isReadOnly) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                    ),
+                    onPressed: isSyncing
+                        ? null
+                        : () => _syncContent(item, currentStoreId),
+                    icon: isSyncing
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.sync_rounded, size: 15),
+                    label: Text(
+                      isSyncing ? 'Menyinkronkan...' : 'Sync',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
 
               if (hasExternalUrl) ...[
                 const SizedBox(height: 12),

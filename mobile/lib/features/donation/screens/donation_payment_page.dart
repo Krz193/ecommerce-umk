@@ -55,6 +55,8 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
   bool _isLoadingInitial = false;
   bool _isGenerating = false;
   bool _isCheckingStatus = false;
+  bool _isPollInFlight = false;
+  int _consecutivePollFailures = 0;
 
   Timer? _countdownTimer;
   Timer? _pollingTimer;
@@ -244,6 +246,7 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
     }
 
     _activeDonation = donation;
+    _consecutivePollFailures = 0;
     final hasPaymentArtifacts =
         (donation.vaNumber != null && donation.vaNumber!.isNotEmpty) ||
         (donation.qrUrl != null && donation.qrUrl!.isNotEmpty) ||
@@ -309,6 +312,7 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
       setState(() {
         _activeDonation = updatedRecord;
         _isEditingForm = false;
+        _consecutivePollFailures = 0;
       });
       _startTimersIfPending();
 
@@ -332,8 +336,9 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
 
   Future<void> _checkPaymentStatus({bool silent = false}) async {
     final donation = _activeDonation;
-    if (donation == null || _isCheckingStatus) return;
+    if (donation == null || _isPollInFlight) return;
 
+    _isPollInFlight = true;
     if (!silent) {
       setState(() => _isCheckingStatus = true);
     }
@@ -352,6 +357,7 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
       final prevStatus = donation.status;
       setState(() {
         _activeDonation = latestRecord;
+        _consecutivePollFailures = 0;
       });
 
       if (latestRecord.status == 'paid' ||
@@ -375,12 +381,18 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
         );
       }
     } catch (e) {
-      if (!silent && mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Gagal memeriksa status: $e')));
+      if (mounted) {
+        setState(() {
+          _consecutivePollFailures += 1;
+        });
+        if (!silent) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Gagal memeriksa status: $e')));
+        }
       }
     } finally {
+      _isPollInFlight = false;
       if (!silent && mounted) {
         setState(() => _isCheckingStatus = false);
       }
@@ -421,25 +433,41 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _isEditingForm ? 'Donasi ke UMK' : 'Pembayaran Donasi',
+    final canPop = context.canPop();
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          context.go('/home');
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: canPop
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  tooltip: 'Kembali',
+                  onPressed: () => context.go('/home'),
+                ),
+          title: Text(
+            _isEditingForm ? 'Donasi ke UMK' : 'Pembayaran Donasi',
+          ),
+          actions: [
+            if (_effectiveStoreId.trim().isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.link_rounded),
+                tooltip: 'Salin Link Halaman Donasi',
+                onPressed: _copyShareLink,
+              ),
+          ],
         ),
-        actions: [
-          if (_effectiveStoreId.trim().isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.link_rounded),
-              tooltip: 'Salin Link Halaman Donasi',
-              onPressed: _copyShareLink,
-            ),
-        ],
+        body: _isLoadingInitial
+            ? const Center(child: CircularProgressIndicator())
+            : _isEditingForm || _activeDonation == null
+            ? _buildFormView()
+            : _buildPaymentView(_activeDonation!),
       ),
-      body: _isLoadingInitial
-          ? const Center(child: CircularProgressIndicator())
-          : _isEditingForm || _activeDonation == null
-          ? _buildFormView()
-          : _buildPaymentView(_activeDonation!),
     );
   }
 
@@ -850,12 +878,54 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
           _buildShareLinkCard(),
           const SizedBox(height: 14),
 
+          if (isPending && _consecutivePollFailures >= 2) ...[
+            _buildOfflinePollBanner(),
+            const SizedBox(height: 12),
+          ],
+
           if (isPaidOrDistributed)
             _buildSuccessReceiptCard(donation)
           else if (isPending)
             _buildPendingPaymentCard(donation)
           else
             _buildExpiredOrFailedCard(donation),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOfflinePollBanner() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.amber.shade300),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.wifi_off_rounded, size: 18, color: Colors.amber.shade900),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Koneksi bermasalah. Gagal memperbarui status donasi otomatis.',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.amber.shade900,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: _isCheckingStatus ? null : () => _checkPaymentStatus(),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(_isCheckingStatus ? 'Memeriksa...' : 'Coba Lagi'),
+          ),
         ],
       ),
     );

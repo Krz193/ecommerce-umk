@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +17,7 @@ import 'package:mobile/features/order/providers/refund_request_provider.dart';
 import 'package:mobile/features/order/widgets/order_error_view.dart';
 import 'package:mobile/features/order/widgets/refund_request_dialog.dart';
 import 'package:mobile/features/order/widgets/shipment_tracking_section.dart';
+import 'package:mobile/features/product/providers/product_provider.dart';
 import 'package:mobile/features/product/providers/product_review_providers.dart';
 import 'package:mobile/features/product/widgets/product_review_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -24,7 +26,7 @@ bool isOrderEligibleForBuyerRefund({
   required String status,
   required String paymentStatus,
 }) {
-  return const ['processing', 'shipped', 'delivered'].contains(status) &&
+  return const ['processing', 'shipped', 'completed'].contains(status) &&
       paymentStatus == 'paid';
 }
 
@@ -135,6 +137,69 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
     }
   }
 
+  Future<void> cancelPendingOrder() async {
+    if (isUpdating) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Batalkan Pesanan?'),
+        content: const Text(
+          'Tagihan Virtual Account akan dibatalkan dan stok produk akan dikembalikan. Anda dapat melakukan checkout ulang setelah pembatalan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Tidak'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(
+              'Ya, Batalkan',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      isUpdating = true;
+    });
+
+    try {
+      await ref
+          .read(orderStatusServiceProvider)
+          .cancelPendingOrder(orderId: widget.orderId);
+
+      if (!mounted) return;
+
+      ref.invalidate(ordersProvider);
+      ref.invalidate(orderDetailProvider(widget.orderId));
+      ref.invalidate(productsProvider);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pesanan berhasil dibatalkan.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isUpdating = false;
+        });
+      }
+    }
+  }
+
   Future<void> showRefundRequestDialog(String orderId) async {
     final result = await showDialog<RefundRequestDialogResult>(
       context: context,
@@ -218,6 +283,9 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
     if (order.paymentStatus == 'pending') {
       return 'Waiting payment';
     }
+    if (order.status == 'confirmed') {
+      return 'Confirmed';
+    }
     if (order.paymentStatus == 'paid' && order.status == 'processing') {
       return 'Processing';
     }
@@ -226,6 +294,9 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
     }
     if (order.status == 'completed') {
       return 'Completed';
+    }
+    if (order.status == 'cancelled') {
+      return 'Cancelled';
     }
     if (order.paymentStatus == 'expired') {
       return 'Payment expired';
@@ -240,6 +311,9 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
     if (order.paymentStatus == 'pending') {
       return 'Payment is still pending. Complete payment before the order can be processed.';
     }
+    if (order.status == 'confirmed') {
+      return 'Payment received. Your order is confirmed and waiting for seller processing.';
+    }
     if (order.paymentStatus == 'paid' && order.status == 'processing') {
       return 'Payment received. The seller can now prepare this order.';
     }
@@ -248,6 +322,9 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
     }
     if (order.status == 'completed') {
       return 'Order completed.';
+    }
+    if (order.status == 'cancelled') {
+      return 'This order has been cancelled.';
     }
     if (order.paymentStatus == 'expired' || order.paymentStatus == 'failed') {
       return 'Payment was not completed for this order.';
@@ -331,7 +408,9 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
   void startPolling() {
     refreshTimer?.cancel();
     refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      debugPrint('refreshing order detail');
+      if (kDebugMode) {
+        debugPrint('refreshing order detail');
+      }
       ref.invalidate(orderDetailProvider(widget.orderId));
     });
   }
@@ -384,7 +463,9 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
         return;
       }
       lastResumeRefresh = now;
-      debugPrint('app resumed -> refresh order detail');
+      if (kDebugMode) {
+        debugPrint('app resumed -> refresh order detail');
+      }
       ref.invalidate(orderDetailProvider(widget.orderId));
     }
   }
@@ -514,6 +595,28 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
                             child: const Text('Continue Payment'),
                           ),
                         ),
+                        if (order.status == 'pending') ...[
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.red,
+                                side: const BorderSide(color: Colors.red),
+                              ),
+                              onPressed: isUpdating ? null : cancelPendingOrder,
+                              child: isUpdating
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text('Batalkan Pesanan'),
+                            ),
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 16),
                       buildShipmentProgress(order),
@@ -708,9 +811,7 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
                           _OrderItemReviewButton(
                             orderId: order.id,
                             productId: item.productId,
-                            isDeliveredOrCompleted:
-                                order.status == 'delivered' ||
-                                order.status == 'completed',
+                            isDeliveredOrCompleted: order.status == 'completed',
                           ),
                       ],
                     ),
