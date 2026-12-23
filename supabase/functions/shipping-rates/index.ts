@@ -1,14 +1,10 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCorsHeaders } from "../_shared/cors.ts";
 import {
   isValidLatLng,
   resolveLocalStoreShippingOptions,
 } from "../_shared/local_shipping.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
 interface ShippingItem {
   name: string;
@@ -51,10 +47,11 @@ function toFriendlyRatesError(data: Record<string, unknown> | null | undefined, 
   if (raw.includes("weight") || raw.includes("berat")) {
     return "Total berat barang tidak memenuhi syarat pengiriman.";
   }
-  return `Layanan kurir tidak tersedia untuk rute ini (${data?.error || data?.message || "Periksa alamat pengiriman"}).`;
+  return "Layanan kurir tidak tersedia untuk rute ini. Silakan periksa alamat pengiriman Anda.";
 }
 
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -105,7 +102,7 @@ serve(async (req) => {
     // 1. Fetch Destination Address & enforce ownership
     const { data: address, error: addressError } = await supabase
       .from("addresses")
-      .select("id, user_id, recipient_name, recipient_phone, city, province, postal_code, latitude, longitude, full_address")
+      .select("id, user_id, recipient_name, recipient_phone, city, province, postal_code, biteship_area_id, latitude, longitude, full_address")
       .eq("id", address_id)
       .single();
 
@@ -187,16 +184,19 @@ serve(async (req) => {
     let originLng: number | null = null;
     let storeConfig: Record<string, unknown> | null = null;
 
+    let originAreaId = "";
+
     if (targetStoreId) {
       const { data: store } = await supabase
         .from("stores")
-        .select("id, name, address, postal_code, latitude, longitude, local_ojek_enabled, local_ojek_rates, local_ekspedisi_enabled, local_ekspedisi_rates")
+        .select("id, name, address, postal_code, biteship_area_id, latitude, longitude, local_ojek_enabled, local_ojek_rates, local_ekspedisi_enabled, local_ekspedisi_rates")
         .eq("id", targetStoreId)
         .maybeSingle();
 
       if (store) {
         storeConfig = store;
         if (store.postal_code) originPostalCode = String(store.postal_code);
+        if (store.biteship_area_id) originAreaId = String(store.biteship_area_id);
         if (store.latitude != null) originLat = Number(store.latitude);
         if (store.longitude != null) originLng = Number(store.longitude);
       }
@@ -213,13 +213,21 @@ serve(async (req) => {
     const useLive = Deno.env.get("BITESHIP_USE_LIVE") === "true";
 
     // 4. Query Live Biteship API for external couriers
-    if (useLive && apiKey) {
+    const originPostalNum = Number(originPostalCode);
+    const destPostalNum = Number(address.postal_code);
+    const destAreaId = typeof address.biteship_area_id === "string" ? address.biteship_area_id.trim() : "";
+    const hasOriginLoc = (Number.isFinite(originPostalNum) && originPostalNum > 0) || originAreaId.trim().length > 0;
+    const hasDestLoc = (Number.isFinite(destPostalNum) && destPostalNum > 0) || destAreaId.length > 0;
+
+    if (useLive && apiKey && hasOriginLoc && hasDestLoc) {
       const hasCoords = isValidLatLng(originLat, originLng) && isValidLatLng(address.latitude, address.longitude);
       const biteshipPayload: Record<string, unknown> = {
-        origin_postal_code: Number(originPostalCode) || 12430,
-        destination_postal_code: Number(address.postal_code) || 12950,
         couriers: hasCoords ? "gojek,grab,jne,sicepat,jnt,anteraja" : "jne,sicepat,jnt,anteraja",
         items: itemsToShip,
+        ...(Number.isFinite(originPostalNum) && originPostalNum > 0 ? { origin_postal_code: originPostalNum } : {}),
+        ...(Number.isFinite(destPostalNum) && destPostalNum > 0 ? { destination_postal_code: destPostalNum } : {}),
+        ...(originAreaId.trim().length > 0 ? { origin_area_id: originAreaId.trim() } : {}),
+        ...(destAreaId.length > 0 ? { destination_area_id: destAreaId } : {}),
       };
 
       if (hasCoords) {
@@ -281,11 +289,12 @@ serve(async (req) => {
           );
         }
 
+        console.error("Biteship rates error:", biteshipRes.status, liveData);
         const friendlyMsg = toFriendlyRatesError(liveData, biteshipRes.status);
         return new Response(
-          JSON.stringify({ error: friendlyMsg, details: liveData }),
+          JSON.stringify({ error: friendlyMsg }),
           {
-            status: biteshipRes.status || 400,
+            status: biteshipRes.status >= 400 ? biteshipRes.status : 400,
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           },
         );
@@ -321,9 +330,11 @@ serve(async (req) => {
           );
         }
 
+        console.error("Biteship rates fetch error:", err);
+
         const userMsg = isTimeout
           ? "Koneksi ke server kurir Biteship melebihi batas waktu (timeout). Silakan coba beberapa saat lagi."
-          : `Gagal memuat tarif pengiriman (${errObj.message || "Gangguan jaringan"}).`;
+          : "Gagal memuat tarif pengiriman karena gangguan jaringan. Silakan coba lagi.";
 
         return new Response(
           JSON.stringify({ error: userMsg }),
@@ -345,6 +356,20 @@ serve(async (req) => {
       );
     }
 
+    if (useLive && apiKey && (!hasOriginLoc || !hasDestLoc)) {
+      return new Response(
+        JSON.stringify({
+          error: !hasOriginLoc
+            ? "Lokasi pengiriman toko (kode pos / area) belum lengkap."
+            : "Alamat tujuan belum memiliki kode pos atau area pengiriman yang valid.",
+        }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
+
     return new Response(
       JSON.stringify({
         error: "Layanan pengiriman belum tersedia untuk toko atau rute alamat ini.",
@@ -357,7 +382,7 @@ serve(async (req) => {
   } catch (error) {
     console.error("Rates function error:", error);
     return new Response(
-      JSON.stringify({ error: (error as Error).message || "Internal server error" }),
+      JSON.stringify({ error: "Internal server error" }),
       {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

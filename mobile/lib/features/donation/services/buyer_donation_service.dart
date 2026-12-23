@@ -1,7 +1,13 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/config/supabase_provider.dart';
+import 'package:mobile/core/utils/error_formatter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class DonationPaymentChannelOption {
   final String code;
@@ -85,11 +91,26 @@ const List<DonationPaymentChannelOption> donationPaymentChannels = [
   ),
 ];
 
+const String _donationWebBaseUrl = String.fromEnvironment(
+  'DONATION_WEB_BASE_URL',
+);
+
+String _resolveDonationWebBaseUrl() {
+  if (_donationWebBaseUrl.trim().isNotEmpty) {
+    return _donationWebBaseUrl.trim();
+  }
+  if (dotenv.isInitialized) {
+    return (dotenv.env['DONATION_WEB_BASE_URL'] ?? '').trim();
+  }
+  return '';
+}
+
 String buildDonationPageLink({
   required String storeId,
   String? storeName,
   String? contentId,
   String? contentTitle,
+  String? webBaseUrl,
 }) {
   final params = <String, String>{
     'storeId': storeId.trim(),
@@ -97,6 +118,26 @@ String buildDonationPageLink({
   if (contentId != null && contentId.trim().isNotEmpty) {
     params['contentId'] = contentId.trim();
   }
+
+  final rawBase = (webBaseUrl ?? _resolveDonationWebBaseUrl()).trim();
+  if (rawBase.isNotEmpty) {
+    final baseUri = Uri.tryParse(rawBase);
+    if (baseUri != null &&
+        (baseUri.scheme == 'http' || baseUri.scheme == 'https') &&
+        baseUri.host.isNotEmpty) {
+      final basePath = baseUri.path.endsWith('/')
+          ? baseUri.path.substring(0, baseUri.path.length - 1)
+          : baseUri.path;
+      return baseUri
+          .replace(
+            path: '$basePath/donate',
+            queryParameters: params,
+            fragment: null,
+          )
+          .toString();
+    }
+  }
+
   return Uri(
     scheme: 'umk',
     host: 'donations',
@@ -139,14 +180,17 @@ String? extractInternalDonationRoute(String? rawTextOrUrl) {
   if (rawTextOrUrl == null || rawTextOrUrl.trim().isEmpty) return null;
 
   final match = RegExp(
-    r'(?:umk://donations/pay(?:\?[^\s]+)?|/donations/pay(?:\?[^\s]+)?)',
+    r'(?:https?://[^\s]+/donate(?:\?[^\s]+)?(?=$|[\s.,;:!?\)\]])|umk://donations/pay(?:\?[^\s]+)?|/donations/pay(?:\?[^\s]+)?)',
     caseSensitive: false,
   ).firstMatch(rawTextOrUrl);
 
   if (match == null) return null;
 
-  var matched = match.group(0)!.replaceAll(RegExp(r'[.,;:!?\)\]]+$'), '');
-  if (matched.toLowerCase().startsWith('umk://')) {
+  final matched = match.group(0)!.replaceAll(RegExp(r'[.,;:!?\)\]]+$'), '');
+  final lower = matched.toLowerCase();
+  if (lower.startsWith('umk://') ||
+      lower.startsWith('http://') ||
+      lower.startsWith('https://')) {
     final uri = Uri.tryParse(matched);
     if (uri == null) return null;
     final query = uri.hasQuery ? '?${uri.query}' : '';
@@ -447,39 +491,65 @@ class BuyerDonationService {
       payload['content_id'] = contentId;
     }
 
-    final response = await supabase.functions.invoke(
-      'donation-checkout',
-      body: payload,
-    );
+    try {
+      final response = await supabase.functions
+          .invoke('donation-checkout', body: payload)
+          .timeout(const Duration(seconds: 15));
 
-    if (response.status != 200) {
-      final errData = response.data;
-      final message = errData is Map
-          ? (errData['error'] ?? 'Gagal membuat tagihan VA/QRIS donasi')
-          : 'Gagal membuat tagihan VA/QRIS donasi';
+      if (response.status != 200) {
+        final errData = response.data;
+        final message = errData is Map
+            ? (errData['error'] ?? 'Gagal membuat tagihan VA/QRIS donasi')
+            : 'Gagal membuat tagihan VA/QRIS donasi';
+        throw Exception(message);
+      }
+
+      return Map<String, dynamic>.from(response.data as Map);
+    } on FunctionException catch (fe) {
+      final details = fe.details;
+      final message = details is Map
+          ? (details['error'] ??
+                details['message'] ??
+                'Gagal membuat tagihan VA/QRIS donasi')
+          : (fe.reasonPhrase ?? 'Gagal membuat tagihan VA/QRIS donasi');
       throw Exception(message);
+    } on TimeoutException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
+    } on SocketException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
     }
-
-    return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<Map<String, dynamic>> checkDonationPaymentStatus(
     String donationId,
   ) async {
-    final response = await supabase.functions.invoke(
-      'check-payment-status',
-      body: {'donation_id': donationId},
-    );
+    try {
+      final response = await supabase.functions
+          .invoke('check-payment-status', body: {'donation_id': donationId})
+          .timeout(const Duration(seconds: 15));
 
-    if (response.status != 200) {
-      final errData = response.data;
-      final message = errData is Map
-          ? (errData['error'] ?? 'Gagal memeriksa status pembayaran donasi')
-          : 'Gagal memeriksa status pembayaran donasi';
+      if (response.status != 200) {
+        final errData = response.data;
+        final message = errData is Map
+            ? (errData['error'] ?? 'Gagal memeriksa status pembayaran donasi')
+            : 'Gagal memeriksa status pembayaran donasi';
+        throw Exception(message);
+      }
+
+      return Map<String, dynamic>.from(response.data as Map);
+    } on FunctionException catch (fe) {
+      final details = fe.details;
+      final message = details is Map
+          ? (details['error'] ??
+                details['message'] ??
+                'Gagal memeriksa status pembayaran donasi')
+          : (fe.reasonPhrase ?? 'Gagal memeriksa status pembayaran donasi');
       throw Exception(message);
+    } on TimeoutException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
+    } on SocketException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
     }
-
-    return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<void> updateDonorInfo({

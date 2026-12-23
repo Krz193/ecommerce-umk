@@ -17,6 +17,8 @@ class ProductModel {
 
   final int stock;
 
+  final int? weight;
+
   final String status;
 
   final String? description;
@@ -93,6 +95,7 @@ class ProductModel {
     this.discountAmount = 0,
     this.taxPercent = 0,
     required this.stock,
+    this.weight,
     required this.status,
     this.description,
     this.thumbnailUrl,
@@ -121,6 +124,7 @@ class ProductModel {
       discountAmount: (json['discount_amount'] as num?)?.toInt() ?? 0,
       taxPercent: (json['tax_percent'] as num?)?.toDouble() ?? 0,
       stock: (json['stock'] as num).toInt(),
+      weight: (json['weight'] as num?)?.round(),
       status: json['status'],
       description: json['description'],
       thumbnailUrl: json['thumbnail_url'],

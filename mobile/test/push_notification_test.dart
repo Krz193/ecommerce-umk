@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/notification/models/push_payload.dart';
 import 'package:mobile/features/notification/services/fcm_token_sync.dart';
+import 'package:mobile/features/notification/services/push_notification_service.dart';
 
 void main() {
   group('resolveNotificationRoute', () {
@@ -159,6 +162,50 @@ void main() {
       await syncTimeout.revokeOnLogout();
 
       expect(calls, ['delete-after-throw', 'delete-after-timeout']);
+    });
+  });
+
+  group('PushNotificationService platform & permission helpers', () {
+    test('isSupportedPushPlatform enables Android and iOS on non-web only', () {
+      expect(
+        isSupportedPushPlatform(TargetPlatform.android, isWeb: false),
+        isTrue,
+      );
+      expect(
+        isSupportedPushPlatform(TargetPlatform.iOS, isWeb: false),
+        isTrue,
+      );
+      expect(
+        isSupportedPushPlatform(TargetPlatform.android, isWeb: true),
+        isFalse,
+      );
+      expect(
+        isSupportedPushPlatform(TargetPlatform.iOS, isWeb: true),
+        isFalse,
+      );
+      expect(
+        isSupportedPushPlatform(TargetPlatform.windows, isWeb: false),
+        isFalse,
+      );
+    });
+
+    test('isNotificationPermissionAuthorized accepts authorized/provisional only', () {
+      expect(
+        isNotificationPermissionAuthorized(AuthorizationStatus.authorized),
+        isTrue,
+      );
+      expect(
+        isNotificationPermissionAuthorized(AuthorizationStatus.provisional),
+        isTrue,
+      );
+      expect(
+        isNotificationPermissionAuthorized(AuthorizationStatus.denied),
+        isFalse,
+      );
+      expect(
+        isNotificationPermissionAuthorized(AuthorizationStatus.notDetermined),
+        isFalse,
+      );
     });
   });
 }

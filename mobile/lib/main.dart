@@ -3,6 +3,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mobile/core/router/app_router.dart';
+import 'package:mobile/core/storage/secure_local_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/address/providers/address_provider.dart';
@@ -20,6 +21,14 @@ import 'package:mobile/features/order/providers/refund_request_provider.dart';
 import 'package:mobile/features/order/providers/seller_order_provider.dart';
 import 'package:mobile/features/product/providers/seller_product_provider.dart';
 import 'package:mobile/features/store/providers/store_provider.dart';
+
+const _definedSupabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const _definedSupabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+
+bool shouldClearRouterRoleCacheOnAuthChange(AuthChangeEvent event) {
+  return event == AuthChangeEvent.tokenRefreshed ||
+      event == AuthChangeEvent.userUpdated;
+}
 
 /// Determines whether user-scoped Riverpod providers must be invalidated on an
 /// [AuthState] transition. Returns `false` for `tokenRefreshed` (and same-user
@@ -100,11 +109,24 @@ Future<void> main() async {
     );
   };
 
-  await dotenv.load(fileName: '.env');
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (_) {
+    // Allow --dart-define builds without bundled .env
+  }
+
+  final supabaseConfig = resolveSupabaseConfig(
+    definedUrl: _definedSupabaseUrl,
+    definedAnonKey: _definedSupabaseAnonKey,
+    envMap: dotenv.isInitialized ? dotenv.env : const {},
+  );
 
   await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL']!,
-    anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
+    url: supabaseConfig.url,
+    anonKey: supabaseConfig.anonKey,
+    authOptions: FlutterAuthClientOptions(
+      localStorage: SecureLocalStorage(),
+    ),
   );
 
   await PushNotificationService.instance.initialize();
@@ -120,6 +142,10 @@ class MyApp extends ConsumerWidget {
     ref.listen<AsyncValue<AuthState>>(authStateProvider, (previous, next) {
       final authState = next.asData?.value;
       if (authState == null) return;
+
+      if (shouldClearRouterRoleCacheOnAuthChange(authState.event)) {
+        clearRouterRoleCache();
+      }
 
       final prevUserId = previous?.asData?.value.session?.user.id;
       final nextUserId = authState.session?.user.id;

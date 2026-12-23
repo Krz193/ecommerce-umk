@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:mobile/core/config/supabase_provider.dart';
+import 'package:mobile/core/utils/error_formatter.dart';
 import 'package:mobile/features/product/models/product_image_model.dart';
 import 'package:mobile/features/product/models/product_model.dart';
 import 'package:mobile/features/product/models/stock_movement_model.dart';
@@ -50,6 +53,7 @@ class SellerProductService {
     required int price,
     required int stock,
     required String categoryId,
+    int? weight,
     String? description,
     String? productType,
     String? size,
@@ -64,6 +68,7 @@ class SellerProductService {
             'slug': slug,
             'price': price,
             'stock': stock,
+            'weight': ?weight,
             'category_id': categoryId,
             'description': description,
             'product_type': productType,
@@ -112,6 +117,7 @@ class SellerProductService {
     required int price,
     required String categoryId,
     required String status,
+    int? weight,
     String? description,
     String? productType,
     String? size,
@@ -124,6 +130,7 @@ class SellerProductService {
             'name': name,
             'slug': slug,
             'price': price,
+            'weight': ?weight,
             'category_id': categoryId,
             'description': description,
             'product_type': productType,
@@ -335,6 +342,17 @@ class SellerProductService {
       _ => 'image/jpeg',
     };
 
+    var uploadedToStorage = false;
+
+    Future<void> rollbackStorageUpload() async {
+      if (!uploadedToStorage) return;
+      try {
+        await _supabase.storage.from('product-images').remove([path]);
+      } catch (_) {
+        // Swallow storage cleanup error safely
+      }
+    }
+
     try {
       await _supabase.storage
           .from('product-images')
@@ -342,7 +360,9 @@ class SellerProductService {
             path,
             bytes,
             fileOptions: FileOptions(contentType: contentType, upsert: false),
-          );
+          )
+          .timeout(const Duration(seconds: 20));
+      uploadedToStorage = true;
 
       final imageUrl = _supabase.storage
           .from('product-images')
@@ -356,13 +376,25 @@ class SellerProductService {
             'sort_order': sortOrder,
           })
           .select()
-          .single();
+          .single()
+          .timeout(const Duration(seconds: 20));
 
       return ProductImageModel.fromJson(response);
     } on StorageException catch (error) {
       throw SellerProductException(error.message);
     } on PostgrestException catch (error) {
+      await rollbackStorageUpload();
       throw SellerProductException(error.message);
+    } on TimeoutException catch (error) {
+      await rollbackStorageUpload();
+      throw SellerProductException(formatUserFriendlyError(error));
+    } on SocketException catch (error) {
+      await rollbackStorageUpload();
+      throw SellerProductException(formatUserFriendlyError(error));
+    } catch (error) {
+      await rollbackStorageUpload();
+      if (error is SellerProductException) rethrow;
+      throw SellerProductException(formatUserFriendlyError(error));
     }
   }
 

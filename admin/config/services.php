@@ -35,4 +35,18 @@ return [
         ],
     ],
 
+    'supabase' => [
+        'url' => env('SUPABASE_URL'),
+        'service_role_key' => env('SUPABASE_SECRET_KEY') ?: env('SUPABASE_SERVICE_ROLE_KEY'),
+        'disbursement_bucket' => env('SUPABASE_DISBURSEMENT_BUCKET', 'donation-disbursements'),
+    ],
+
+    'android_app' => [
+        'package' => env('ANDROID_APP_PACKAGE', 'com.ecommerceumk.app'),
+        'sha256_fingerprints' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('ANDROID_APP_SHA256_CERT_FINGERPRINTS', ''))
+        ))),
+    ],
+
 ];

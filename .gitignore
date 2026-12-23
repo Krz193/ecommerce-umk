@@ -11,8 +11,12 @@ Thumbs.db
 
 # Env
 .env
+.env.*
 admin/.env
 admin/.env.example
+!.env.example
+!mobile/.env.example
+!admin/.env.example
 
 # Database files
 *.sqlite
@@ -33,3 +37,8 @@ supabase/.temp/cli-latest
 # Firebase service account (NEVER commit)
 .firebase-key/
 *firebase-adminsdk*.json
+
+# Android release signing (NEVER commit)
+mobile/android/key.properties
+*.jks
+*.keystore

@@ -8,6 +8,10 @@ import 'package:mobile/features/product/providers/category_provider.dart';
 import 'package:mobile/features/product/providers/seller_product_provider.dart';
 import 'package:mobile/features/store/providers/store_provider.dart';
 
+const int _maxSafeProductPrice = 1000000000;
+const int _maxSafeProductStock = 1000000;
+const int _maxSafeProductWeight = 1000000;
+
 class SellerCreateProductPage extends ConsumerStatefulWidget {
   const SellerCreateProductPage({super.key});
 
@@ -25,6 +29,8 @@ class _SellerCreateProductPageState
   final priceController = TextEditingController();
 
   final stockController = TextEditingController();
+
+  final weightController = TextEditingController();
 
   final productTypeController = TextEditingController();
 
@@ -52,6 +58,7 @@ class _SellerCreateProductPageState
     nameController.dispose();
     priceController.dispose();
     stockController.dispose();
+    weightController.dispose();
     productTypeController.dispose();
     sizeController.dispose();
     colorController.dispose();
@@ -109,14 +116,29 @@ class _SellerCreateProductPageState
         throw Exception('Nama produk harus berisi huruf atau angka yang valid');
       }
 
+      final price = int.tryParse(priceController.text.trim());
+      final stock = int.tryParse(stockController.text.trim());
+      final weight = int.tryParse(weightController.text.trim());
+
+      if (price == null || price <= 0 || price > _maxSafeProductPrice) {
+        throw Exception('Harga harus antara Rp 1 hingga Rp 1.000.000.000');
+      }
+      if (stock == null || stock < 0 || stock > _maxSafeProductStock) {
+        throw Exception('Stok awal harus antara 0 hingga 1.000.000');
+      }
+      if (weight == null || weight < 1 || weight > _maxSafeProductWeight) {
+        throw Exception('Berat produk harus antara 1 hingga 1.000.000 gram');
+      }
+
       final sellerProductService = ref.read(sellerProductServiceProvider);
 
       final product = await sellerProductService.createProduct(
         storeId: store.id,
         name: nameController.text.trim(),
         slug: slug,
-        price: int.parse(priceController.text.trim()),
-        stock: int.parse(stockController.text.trim()),
+        price: price,
+        stock: stock,
+        weight: weight,
         categoryId: selectedCategoryId!,
         productType: productTypeController.text.trim().isEmpty
             ? null
@@ -230,7 +252,11 @@ class _SellerCreateProductPageState
                       return 'Harga wajib diisi';
                     }
 
-                    if (int.parse(value.trim()) <= 0) {
+                    final parsed = int.tryParse(value.trim());
+                    if (parsed == null || parsed > _maxSafeProductPrice) {
+                      return 'Harga tidak valid (maksimal Rp 1.000.000.000)';
+                    }
+                    if (parsed <= 0) {
                       return 'Harga harus lebih dari Rp 0';
                     }
 
@@ -253,8 +279,39 @@ class _SellerCreateProductPageState
                       return 'Stok awal wajib diisi';
                     }
 
-                    if (int.parse(value.trim()) < 0) {
+                    final parsed = int.tryParse(value.trim());
+                    if (parsed == null || parsed > _maxSafeProductStock) {
+                      return 'Stok tidak valid (maksimal 1.000.000)';
+                    }
+                    if (parsed < 0) {
                       return 'Stok tidak boleh minus';
+                    }
+
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  controller: weightController,
+                  decoration: const InputDecoration(
+                    labelText: 'Berat Produk (gram)',
+                    hintText: 'Contoh: 250',
+                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Berat produk wajib diisi';
+                    }
+
+                    final parsed = int.tryParse(value.trim());
+                    if (parsed == null || parsed > _maxSafeProductWeight) {
+                      return 'Berat produk tidak valid (maksimal 1.000.000 gram)';
+                    }
+                    if (parsed < 1) {
+                      return 'Berat produk minimal 1 gram';
                     }
 
                     return null;

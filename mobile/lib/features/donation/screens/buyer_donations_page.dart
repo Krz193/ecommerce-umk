@@ -6,11 +6,18 @@ import 'package:mobile/core/utils/currency_formatter.dart';
 import 'package:mobile/core/utils/date_formatter.dart';
 import 'package:mobile/features/donation/services/buyer_donation_service.dart';
 
-class BuyerDonationsPage extends ConsumerWidget {
+class BuyerDonationsPage extends ConsumerStatefulWidget {
   const BuyerDonationsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BuyerDonationsPage> createState() => _BuyerDonationsPageState();
+}
+
+class _BuyerDonationsPageState extends ConsumerState<BuyerDonationsPage> {
+  final Set<String> _busyDonationIds = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
     final donationsAsync = ref.watch(myDonationsProvider);
 
     return Scaffold(
@@ -150,7 +157,7 @@ class BuyerDonationsPage extends ConsumerWidget {
                   ...donations.map(
                     (donation) => Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: _buildDonationCard(context, ref, donation),
+                      child: _buildDonationCard(context, donation),
                     ),
                   ),
               ],
@@ -163,9 +170,9 @@ class BuyerDonationsPage extends ConsumerWidget {
 
   Widget _buildDonationCard(
     BuildContext context,
-    WidgetRef ref,
     BuyerDonationRecord donation,
   ) {
+    final isBusy = _busyDonationIds.contains(donation.id);
     final isDistributed = donation.status == 'distributed';
     final isPaid = donation.status == 'paid';
     final isPendingActive = donation.isPendingActive;
@@ -360,12 +367,13 @@ class BuyerDonationsPage extends ConsumerWidget {
               children: [
                 if (isPendingActive) ...[
                   ElevatedButton.icon(
-                    onPressed: () => _openPaymentPage(
-                      context,
-                      ref,
-                      donation,
-                      editMode: false,
-                    ),
+                    onPressed: isBusy
+                        ? null
+                        : () => _openPaymentPage(
+                            context,
+                            donation,
+                            editMode: false,
+                          ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.teal.shade700,
                       foregroundColor: Colors.white,
@@ -374,12 +382,13 @@ class BuyerDonationsPage extends ConsumerWidget {
                     label: const Text('Lihat VA / Bayar Sekarang'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () => _openPaymentPage(
-                      context,
-                      ref,
-                      donation,
-                      editMode: true,
-                    ),
+                    onPressed: isBusy
+                        ? null
+                        : () => _openPaymentPage(
+                            context,
+                            donation,
+                            editMode: true,
+                          ),
                     icon: const Icon(Icons.edit_outlined, size: 15),
                     label: const Text('Ubah / Ganti Bank'),
                   ),
@@ -388,18 +397,20 @@ class BuyerDonationsPage extends ConsumerWidget {
                       foregroundColor: Colors.red,
                       side: BorderSide(color: Colors.red.shade200),
                     ),
-                    onPressed: () => _confirmDelete(context, ref, donation),
+                    onPressed:
+                        isBusy ? null : () => _confirmDelete(context, donation),
                     icon: const Icon(Icons.delete_outline, size: 15),
-                    label: const Text('Batalkan'),
+                    label: Text(isBusy ? 'Memproses...' : 'Batalkan'),
                   ),
                 ] else if (donation.canChangePaymentOrCancel) ...[
                   ElevatedButton.icon(
-                    onPressed: () => _openPaymentPage(
-                      context,
-                      ref,
-                      donation,
-                      editMode: true,
-                    ),
+                    onPressed: isBusy
+                        ? null
+                        : () => _openPaymentPage(
+                            context,
+                            donation,
+                            editMode: true,
+                          ),
                     icon: const Icon(Icons.refresh, size: 16),
                     label: const Text('Generate Ulang VA'),
                   ),
@@ -408,35 +419,41 @@ class BuyerDonationsPage extends ConsumerWidget {
                       foregroundColor: Colors.red,
                       side: BorderSide(color: Colors.red.shade200),
                     ),
-                    onPressed: () => _confirmDelete(context, ref, donation),
+                    onPressed:
+                        isBusy ? null : () => _confirmDelete(context, donation),
                     icon: const Icon(Icons.delete_outline, size: 15),
-                    label: const Text('Hapus'),
+                    label: Text(isBusy ? 'Memproses...' : 'Hapus'),
                   ),
                 ] else if (isPaid) ...[
                   OutlinedButton.icon(
-                    onPressed: () =>
-                        _showEditDonorInfoDialog(context, ref, donation),
+                    onPressed: isBusy
+                        ? null
+                        : () => _showEditDonorInfoDialog(context, donation),
                     icon: const Icon(Icons.edit_outlined, size: 15),
-                    label: const Text('Edit Nama / Pesan Doa'),
+                    label: Text(
+                      isBusy ? 'Menyimpan...' : 'Edit Nama / Pesan Doa',
+                    ),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () => _openPaymentPage(
-                      context,
-                      ref,
-                      donation,
-                      editMode: false,
-                    ),
+                    onPressed: isBusy
+                        ? null
+                        : () => _openPaymentPage(
+                            context,
+                            donation,
+                            editMode: false,
+                          ),
                     icon: const Icon(Icons.receipt_long_outlined, size: 15),
                     label: const Text('Detail Pembayaran'),
                   ),
                 ] else ...[
                   OutlinedButton.icon(
-                    onPressed: () => _openPaymentPage(
-                      context,
-                      ref,
-                      donation,
-                      editMode: false,
-                    ),
+                    onPressed: isBusy
+                        ? null
+                        : () => _openPaymentPage(
+                            context,
+                            donation,
+                            editMode: false,
+                          ),
                     icon: const Icon(Icons.receipt_long_outlined, size: 15),
                     label: const Text('Detail Pembayaran'),
                   ),
@@ -451,7 +468,6 @@ class BuyerDonationsPage extends ConsumerWidget {
 
   Future<void> _openPaymentPage(
     BuildContext context,
-    WidgetRef ref,
     BuyerDonationRecord donation, {
     required bool editMode,
   }) async {
@@ -467,89 +483,63 @@ class BuyerDonationsPage extends ConsumerWidget {
     ref.invalidate(myDonationsProvider);
   }
 
-  void _showEditDonorInfoDialog(
+  Future<void> _showEditDonorInfoDialog(
     BuildContext context,
-    WidgetRef ref,
     BuyerDonationRecord donation,
-  ) {
-    final nameCtrl = TextEditingController(text: donation.donorName);
-    final noteCtrl = TextEditingController(text: donation.note ?? '');
+  ) async {
+    if (_busyDonationIds.contains(donation.id)) return;
 
-    showDialog(
+    final result = await showDialog<({String donorName, String note})>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Edit Nama & Pesan Doa'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Donasi sudah lunas sehingga nominal dan metode pembayaran terkunci.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nama Donatur',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: noteCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Pesan / Doa untuk UMK',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(dialogCtx);
-              try {
-                await ref
-                    .read(buyerDonationServiceProvider)
-                    .updateDonorInfo(
-                      donationId: donation.id,
-                      donorName: nameCtrl.text,
-                      note: noteCtrl.text,
-                    );
-                ref.invalidate(myDonationsProvider);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Info donatur & pesan berhasil diperbarui.'),
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Gagal memperbarui: $e')),
-                  );
-                }
-              }
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+      builder: (dialogCtx) => _EditDonorInfoDialog(
+        initialDonorName: donation.donorName,
+        initialNote: donation.note ?? '',
       ),
     );
+
+    if (result == null || !mounted || _busyDonationIds.contains(donation.id)) {
+      return;
+    }
+
+    setState(() => _busyDonationIds.add(donation.id));
+    try {
+      await ref
+          .read(buyerDonationServiceProvider)
+          .updateDonorInfo(
+            donationId: donation.id,
+            donorName: result.donorName,
+            note: result.note,
+          );
+      ref.invalidate(myDonationsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Info donatur & pesan berhasil diperbarui.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memperbarui: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busyDonationIds.remove(donation.id));
+      } else {
+        _busyDonationIds.remove(donation.id);
+      }
+    }
   }
 
-  void _confirmDelete(
+  Future<void> _confirmDelete(
     BuildContext context,
-    WidgetRef ref,
     BuyerDonationRecord donation,
-  ) {
-    showDialog(
+  ) async {
+    if (_busyDonationIds.contains(donation.id)) return;
+
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
         title: const Text('Batalkan / Hapus Donasi?'),
@@ -558,37 +548,125 @@ class BuyerDonationsPage extends ConsumerWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
+            onPressed: () => Navigator.pop(dialogCtx, false),
             child: const Text('Batal'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () async {
-              Navigator.pop(dialogCtx);
-              try {
-                await ref
-                    .read(buyerDonationServiceProvider)
-                    .deleteDonation(donation.id);
-                ref.invalidate(myDonationsProvider);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Donasi berhasil dibatalkan/dihapus.'),
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Gagal menghapus donasi: $e')),
-                  );
-                }
-              }
-            },
+            onPressed: () => Navigator.pop(dialogCtx, true),
             child: const Text('Hapus', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
+    );
+
+    if (confirmed != true ||
+        !mounted ||
+        _busyDonationIds.contains(donation.id)) {
+      return;
+    }
+
+    setState(() => _busyDonationIds.add(donation.id));
+    try {
+      await ref.read(buyerDonationServiceProvider).deleteDonation(donation.id);
+      ref.invalidate(myDonationsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Donasi berhasil dibatalkan/dihapus.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menghapus donasi: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busyDonationIds.remove(donation.id));
+      } else {
+        _busyDonationIds.remove(donation.id);
+      }
+    }
+  }
+}
+
+class _EditDonorInfoDialog extends StatefulWidget {
+  final String initialDonorName;
+  final String initialNote;
+
+  const _EditDonorInfoDialog({
+    required this.initialDonorName,
+    required this.initialNote,
+  });
+
+  @override
+  State<_EditDonorInfoDialog> createState() => _EditDonorInfoDialogState();
+}
+
+class _EditDonorInfoDialogState extends State<_EditDonorInfoDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _noteCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.initialDonorName);
+    _noteCtrl = TextEditingController(text: widget.initialNote);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit Nama & Pesan Doa'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Donasi sudah lunas sehingga nominal dan metode pembayaran terkunci.',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _nameCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Nama Donatur',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _noteCtrl,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Pesan / Doa untuk UMK',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(
+            context,
+            (donorName: _nameCtrl.text, note: _noteCtrl.text),
+          ),
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

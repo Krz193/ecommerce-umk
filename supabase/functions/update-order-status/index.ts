@@ -1,5 +1,6 @@
 import {serve} from "https://deno.land/std@0.224.0/http/server.ts";
 import {createClient, SupabaseClient} from "https://esm.sh/@supabase/supabase-js@2";
+import {getCorsHeaders} from "../_shared/cors.ts";
 
 interface BiteshipItemPayload {
     name: string;
@@ -149,25 +150,9 @@ function toFriendlyBiteshipError(data: Record<string, unknown> | null | undefine
         return "Layanan kurir yang dipilih sedang tidak tersedia untuk rute tujuan ini.";
     }
     if (rawMsg.includes("bad request") || status === 400) {
-        return `Permintaan ke Biteship ditolak (${data?.error || data?.message || "Data pengiriman tidak lengkap"}). Silakan periksa alamat penerima dan toko.`;
+        return "Permintaan ke Biteship ditolak karena data pengiriman tidak lengkap atau tidak valid. Silakan periksa alamat penerima dan toko.";
     }
-    return `Gagal memproses pesanan kurir Biteship: ${data?.error || data?.message || "Terjadi kendala pada server ekspedisi"}`;
-}
-
-const corsHeaders = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, idempotency-key",
-    "Access-Control-Allow-Methods": "POST, PATCH, OPTIONS",
-};
-
-function jsonResponse(data: unknown, status = 200) {
-    return new Response(JSON.stringify(data), {
-        status,
-        headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json",
-        },
-    });
+    return "Gagal memproses pesanan kurir Biteship karena kendala pada server ekspedisi. Silakan coba lagi.";
 }
 
 function normalizeBiteshipHistory(
@@ -207,6 +192,20 @@ function normalizeBiteshipHistory(
 }
 
 serve(async (req) => {
+    const corsHeaders = getCorsHeaders(
+        req,
+        "POST, PATCH, OPTIONS",
+        "authorization, x-client-info, apikey, content-type, idempotency-key",
+    );
+    const jsonResponse = (data: unknown, status = 200) =>
+        new Response(JSON.stringify(data), {
+            status,
+            headers: {
+                ...corsHeaders,
+                "Content-Type": "application/json",
+            },
+        });
+
     if (req.method === "OPTIONS") {
         return new Response("ok", { headers: corsHeaders });
     }
@@ -276,7 +275,7 @@ serve(async (req) => {
         /**
          * Required payload validation
          */
-        if (!order_id || (!status && action !== "sync_tracking")) {
+        if (!order_id || (!status && action !== "sync_tracking" && action !== "cancel_pending")) {
             return jsonResponse({error: "Invalid payload"}, 400);
         }
 
@@ -313,6 +312,109 @@ serve(async (req) => {
             console.error(orderError);
 
             return jsonResponse({error: "Order not found"}, 404);
+        }
+
+        // =====================================================================
+        // Action: cancel_pending (Buyer self-cancellation of unpaid pending order)
+        // =====================================================================
+        if (action === "cancel_pending") {
+            if (order.user_id !== user.id) {
+                return jsonResponse({error: "Forbidden"}, 403);
+            }
+            if (order.status !== "pending" || order.payment_status !== "pending") {
+                return jsonResponse(
+                    {error: "Hanya pesanan yang belum dibayar yang dapat dibatalkan."},
+                    400,
+                );
+            }
+
+            const midtransServerKey = Deno.env.get("MIDTRANS_SERVER_KEY");
+            const midtransIsProd = Deno.env.get("MIDTRANS_IS_PRODUCTION") === "true";
+            const midtransBaseUrl = midtransIsProd
+                ? "https://api.midtrans.com/v2"
+                : "https://api.sandbox.midtrans.com/v2";
+
+            if (midtransServerKey && midtransServerKey.trim() && order.order_number) {
+                const basicAuth = `Basic ${btoa(`${midtransServerKey}:`)}`;
+                try {
+                    const statusRes = await fetchWithTimeout(
+                        `${midtransBaseUrl}/${encodeURIComponent(order.order_number)}/status`,
+                        {
+                            method: "GET",
+                            headers: {
+                                Authorization: basicAuth,
+                                "Content-Type": "application/json",
+                            },
+                        },
+                        8000,
+                    );
+                    const statusData = (await statusRes.json().catch(() => ({}))) as Record<string, unknown>;
+                    const txStatus = String(statusData.transaction_status ?? "");
+                    const fraudStatus = statusData.fraud_status ? String(statusData.fraud_status) : null;
+
+                    if (
+                        statusRes.ok &&
+                        (txStatus === "settlement" || (txStatus === "capture" && fraudStatus === "accept"))
+                    ) {
+                        await dbClient.rpc("process_order_payment_webhook", {
+                            p_order_number: order.order_number,
+                            p_transaction_status: txStatus,
+                            p_fraud_status: fraudStatus,
+                            p_gross_amount: Number(statusData.gross_amount ?? 0),
+                            p_raw_response: statusData,
+                        });
+                        return jsonResponse(
+                            {error: "Pembayaran pesanan ini sudah diterima sehingga tidak dapat dibatalkan."},
+                            409,
+                        );
+                    }
+
+                    // Best-effort cancel VA on Midtrans
+                    await fetchWithTimeout(
+                        `${midtransBaseUrl}/${encodeURIComponent(order.order_number)}/cancel`,
+                        {
+                            method: "POST",
+                            headers: {
+                                Authorization: basicAuth,
+                                "Content-Type": "application/json",
+                            },
+                        },
+                        8000,
+                    ).catch(() => null);
+                } catch (midErr) {
+                    console.warn("Midtrans cancel_pending check/cancel warning:", midErr);
+                }
+            }
+
+            const {data: cancelResult, error: cancelErr} = await dbClient.rpc(
+                "cancel_pending_order_atomic",
+                {
+                    p_order_id: order.id,
+                    p_user_id: user.id,
+                },
+            );
+
+            if (cancelErr) {
+                console.error("cancel_pending_order_atomic RPC error:", cancelErr);
+                return jsonResponse(
+                    {error: "Gagal membatalkan pesanan. Silakan coba lagi."},
+                    500,
+                );
+            }
+
+            if (!cancelResult || cancelResult.ok !== true) {
+                console.error("cancel_pending_order_atomic rejected:", cancelResult);
+                return jsonResponse(
+                    {
+                        error: typeof cancelResult?.error === "string"
+                            ? cancelResult.error
+                            : "Gagal membatalkan pesanan",
+                    },
+                    400,
+                );
+            }
+
+            return jsonResponse({success: true, order: cancelResult.order}, 200);
         }
 
         // =====================================================================
@@ -394,6 +496,55 @@ serve(async (req) => {
                 const driverLat = bsSyncData.courier?.coordinate?.latitude;
                 const driverLng = bsSyncData.courier?.coordinate?.longitude;
 
+                const rawHistory = bsSyncData.history || bsSyncData.courier?.history;
+                const normalizedHistory = Array.isArray(rawHistory) && rawHistory.length > 0
+                    ? normalizeBiteshipHistory(
+                        rawHistory,
+                        order.tracking_history,
+                        resolvedDriverName,
+                        resolvedTrackingUrl,
+                    )
+                    : [];
+
+                if (["courier_not_found", "cancelled", "rejected"].includes(resolvedStatus.toLowerCase())) {
+                    const recoveryEntry = normalizedHistory.length > 0
+                        ? normalizedHistory
+                        : [{
+                            status: resolvedStatus,
+                            checkpoint_name: "Biteship Recovery",
+                            note: `Penjemputan kurir gagal (${resolvedStatus}). Pesanan dikembalikan agar penjual dapat memanggil kurir ulang.`,
+                            timestamp: new Date().toISOString(),
+                        }];
+
+                    await dbClient.rpc("apply_biteship_webhook_tracking", {
+                        p_order_id: order.id,
+                        p_tracking_status: resolvedStatus,
+                        p_biteship_order_id: biteshipOrderId,
+                        p_waybill_id: resolvedWaybill ?? null,
+                        p_driver_name: resolvedDriverName,
+                        p_driver_phone: resolvedDriverPhone,
+                        p_driver_plate: resolvedPlate,
+                        p_tracking_url: resolvedTrackingUrl,
+                        p_driver_lat: isValidLatLng(driverLat, driverLng) ? driverLat : null,
+                        p_driver_lng: isValidLatLng(driverLat, driverLng) ? driverLng : null,
+                        p_history_entries: recoveryEntry,
+                        p_replace_history: normalizedHistory.length > 0,
+                    });
+
+                    const {data: recoveredOrder} = await dbClient
+                        .from("orders")
+                        .select(`
+                            *,
+                            store:stores (
+                                id, name, slug, phone, address, province, city, district, postal_code, latitude, longitude, notes, biteship_area_id
+                            )
+                        `)
+                        .eq("id", order.id)
+                        .single();
+
+                    return jsonResponse({success: true, order: recoveredOrder ?? order}, 200);
+                }
+
                 if (resolvedStatus) syncUpdates.tracking_status = resolvedStatus;
                 if (resolvedWaybill) {
                     syncUpdates.waybill_id = resolvedWaybill;
@@ -409,23 +560,23 @@ serve(async (req) => {
                     syncUpdates.driver_last_updated = new Date().toISOString();
                 }
 
-                const rawHistory = bsSyncData.history || bsSyncData.courier?.history;
-                if (Array.isArray(rawHistory) && rawHistory.length > 0) {
-                    syncUpdates.tracking_history = normalizeBiteshipHistory(
-                        rawHistory,
-                        order.tracking_history,
-                        resolvedDriverName,
-                        resolvedTrackingUrl,
-                    );
+                if (normalizedHistory.length > 0) {
+                    syncUpdates.tracking_history = normalizedHistory;
                 }
 
-                if (resolvedStatus === "delivered") {
+                const canMutateOrderStatus =
+                    order.payment_status === "paid" &&
+                    !["cancelled", "completed"].includes(String(order.status ?? ""));
+                const normalizedTrackingStatus = resolvedStatus.toLowerCase();
+
+                if (canMutateOrderStatus && normalizedTrackingStatus === "delivered") {
                     syncUpdates.status = "completed";
                     if (!order.completed_at) {
                         syncUpdates.completed_at = new Date().toISOString();
                     }
                 } else if (
-                    ["picking_up", "allocated", "picked", "dropping_off", "on_delivery"].includes(resolvedStatus) &&
+                    canMutateOrderStatus &&
+                    ["picking_up", "allocated", "picked", "dropping_off", "on_delivery"].includes(normalizedTrackingStatus) &&
                     order.status === "processing"
                 ) {
                     syncUpdates.status = "shipped";
@@ -465,7 +616,8 @@ serve(async (req) => {
                 .single();
 
             if (syncErr) {
-                return jsonResponse({error: `Gagal sinkronisasi resi: ${syncErr.message}`}, 400);
+                console.error("sync_tracking order update error:", syncErr);
+                return jsonResponse({error: "Gagal menyinkronkan status pengiriman. Silakan coba lagi."}, 500);
             }
 
             return jsonResponse({success: true, order: syncedOrder}, 200);
@@ -532,6 +684,11 @@ serve(async (req) => {
                 "kurir_toko",
                 "manual",
             ].includes(normalizedOrderCourier);
+            const isBiteshipCourierOrder = Boolean(order.biteship_order_id) ||
+                (!isLocalStoreCourier && normalizedOrderCourier.length > 0);
+            const effectiveShippingProvider = isBiteshipCourierOrder
+                ? (order.shipping_provider ?? "Kurir")
+                : shippingProvider;
 
             if (isLocalStoreCourier && !trackingNumber) {
                 if (order.tracking_status === "ready_to_ship") {
@@ -555,8 +712,39 @@ serve(async (req) => {
                     },
                 ];
             } else if (useLive && apiKey && !isLocalStoreCourier && !order.biteship_order_id && !order.waybill_id && !trackingNumber) {
-                // LAPIS 1: Pre-Dispatch Sync (Check if already booked in Biteship)
-                // Cek apakah di database logs sudah pernah ada booking sukses untuk order_number ini
+                const {data: bookingClaim, error: claimErr} = await dbClient.rpc(
+                    "claim_order_biteship_booking",
+                    {p_order_id: order.id},
+                );
+
+                if (claimErr) {
+                    console.error("claim_order_biteship_booking RPC error:", claimErr);
+                    return jsonResponse(
+                        {
+                            error: "Gagal memulai pemesanan kurir. Silakan coba lagi.",
+                        },
+                        500,
+                    );
+                }
+
+                if (!bookingClaim || bookingClaim.ok !== true) {
+                    console.error("claim_order_biteship_booking rejected:", bookingClaim);
+                    return jsonResponse(
+                        {
+                            error: typeof bookingClaim?.error === "string"
+                                ? bookingClaim.error
+                                : "Sedang memproses pemesanan kurir untuk pesanan ini.",
+                        },
+                        409,
+                    );
+                }
+
+                const bookingAttempt = Number(bookingClaim.attempt ?? 1);
+                const referenceId = bookingAttempt > 1
+                    ? `${order.order_number}-R${bookingAttempt - 1}`
+                    : order.order_number;
+
+                // LAPIS 1: Pre-Dispatch Sync (Check if already booked in Biteship for this reference_id)
                 const { data: existingLogs } = await dbClient
                     .from("biteship_api_logs")
                     .select("response_body")
@@ -564,12 +752,12 @@ serve(async (req) => {
                     .eq("method", "POST")
                     .gte("status_code", 200)
                     .lte("status_code", 299)
-                    .filter("request_body->>reference_id", "ilike", `${order.order_number}%`)
+                    .filter("request_body->>reference_id", "eq", referenceId)
                     .order("created_at", { ascending: false })
                     .limit(1);
 
                 if (existingLogs && existingLogs.length > 0 && existingLogs[0].response_body?.id) {
-                    console.log(`[Pre-Sync] Found existing booking in logs for ${order.order_number}. Reusing booking without duplicate request.`);
+                    console.log(`[Pre-Sync] Found existing booking in logs for ${referenceId}. Reusing booking without duplicate request.`);
                     const prevOrder = existingLogs[0].response_body;
                     updates.biteship_order_id = prevOrder.id;
                     const realWaybill = prevOrder.courier?.waybill_id || prevOrder.courier?.tracking_id || "";
@@ -585,13 +773,12 @@ serve(async (req) => {
                     if (prevOrder.courier?.link) updates.tracking_url = prevOrder.courier.link;
                 } else {
                     const startTime = Date.now();
-                    const idempotencyKey = `biteship-${order.id}-${order.order_number}`;
+                    const idempotencyKey = `biteship-${order.id}-${referenceId}`;
 
                     let destLat: number | null = typeof order.shipping_latitude === "number" ? order.shipping_latitude : null;
                     let destLng: number | null = typeof order.shipping_longitude === "number" ? order.shipping_longitude : null;
 
                     if (!isValidLatLng(destLat, destLng)) {
-                        // Attempt to fetch recipient coordinates from addresses table
                         const { data: userAddr } = await dbClient
                             .from("addresses")
                             .select("latitude, longitude")
@@ -621,21 +808,39 @@ serve(async (req) => {
                         courierType.includes("same_day");
 
                     if (isInstantOrSameDay && (!isValidLatLng(originLat, originLng) || !isValidLatLng(destLat, destLng))) {
+                        await dbClient.rpc("release_order_biteship_booking_lock", {p_order_id: order.id});
                         return jsonResponse({
                             error: "Titik koordinat GPS toko atau alamat tujuan belum valid/lengkap. Wajib set map point terlebih dahulu untuk layanan kurir Instant/Same-Day."
                         }, 400);
                     }
 
-                    const effectiveOriginLat = isValidLatLng(originLat, originLng) ? originLat! : -6.303112;
-                    const effectiveOriginLng = isValidLatLng(originLat, originLng) ? originLng! : 106.779493;
-                    const effectiveDestLat = isValidLatLng(destLat, destLng) ? destLat! : -6.244179;
-                    const effectiveDestLng = isValidLatLng(destLat, destLng) ? destLng! : 106.783529;
+                    const originPostal = Number(order.origin_postal_code || order.store?.postal_code);
+                    const destPostal = Number(order.shipping_postal_code);
+                    const originAreaId = order.origin_area_id || order.store?.biteship_area_id || null;
+                    const destAreaId = order.destination_area_id || null;
 
-                    // Fetch real order items for Biteship specification compliance
-                    const { data: orderItems } = await dbClient
+                    if ((!Number.isFinite(originPostal) || originPostal <= 0) && !originAreaId) {
+                        await dbClient.rpc("release_order_biteship_booking_lock", {p_order_id: order.id});
+                        return jsonResponse({
+                            error: "Kode pos atau Area Pengiriman toko belum lengkap. Silakan lengkapi di Pengaturan Toko terlebih dahulu."
+                        }, 400);
+                    }
+                    if ((!Number.isFinite(destPostal) || destPostal <= 0) && !destAreaId) {
+                        await dbClient.rpc("release_order_biteship_booking_lock", {p_order_id: order.id});
+                        return jsonResponse({
+                            error: "Kode pos atau Area tujuan penerima pada pesanan ini tidak lengkap."
+                        }, 400);
+                    }
+
+                    // Fetch real order items using existing columns (weight in grams)
+                    const { data: orderItems, error: orderItemsError } = await dbClient
                         .from("order_items")
-                        .select("id, quantity, product_price, product:products(name, weight, length, width, height)")
+                        .select("id, quantity, product_price, product:products(name, weight)")
                         .eq("order_id", order.id);
+
+                    if (orderItemsError) {
+                        console.error("Order items query error during Biteship dispatch:", orderItemsError);
+                    }
 
                     let itemsPayload: BiteshipItemPayload[] = [];
                     if (orderItems && orderItems.length > 0) {
@@ -645,9 +850,9 @@ serve(async (req) => {
                                 name: prod?.name || "Barang Belanja UMK",
                                 description: prod?.name || "Barang Belanja UMK",
                                 value: Number((oi as unknown as {product_price?: number}).product_price || oi.price || 10000),
-                                length: Number(prod?.length || 10),
-                                width: Number(prod?.width || 10),
-                                height: Number(prod?.height || 10),
+                                length: 10,
+                                width: 10,
+                                height: 10,
                                 weight: Math.max(100, Number(prod?.weight || 250)),
                                 quantity: Number(oi.quantity || 1),
                             };
@@ -667,37 +872,32 @@ serve(async (req) => {
                         ];
                     }
 
-                    // Pure 1-to-1 reference ID (no suffixes)
-                    const biteshipPayload = {
-                        reference_id: order.order_number,
+                    const biteshipPayload: Record<string, unknown> = {
+                        reference_id: referenceId,
                         shipper_contact_name: order.origin_contact_name || order.store?.name || "Toko UMK",
                         shipper_contact_phone: formatIdPhone(order.origin_phone || order.store?.phone || "081234567890"),
                         origin_contact_name: order.origin_contact_name || order.store?.name || "Toko UMK",
                         origin_contact_phone: formatIdPhone(order.origin_phone || order.store?.phone || "081234567890"),
                         origin_address: order.origin_address || order.store?.address || "Alamat Toko UMK",
                         origin_note: order.origin_notes || order.store?.notes || "Toko UMK",
-                        origin_postal_code: Number(order.origin_postal_code || order.store?.postal_code || 12430),
-                        origin_coordinate: {
-                            latitude: effectiveOriginLat,
-                            longitude: effectiveOriginLng,
-                        },
+                        ...(Number.isFinite(originPostal) && originPostal > 0 ? { origin_postal_code: originPostal } : {}),
+                        ...(isValidLatLng(originLat, originLng)
+                            ? { origin_coordinate: { latitude: originLat, longitude: originLng } }
+                            : {}),
                         destination_contact_name: order.shipping_name || "Penerima",
                         destination_contact_phone: formatIdPhone(order.shipping_phone),
                         destination_address: order.shipping_address || "Alamat Pengiriman",
                         destination_note: order.shipping_notes || "Alamat Pembeli",
-                        destination_postal_code: Number(order.shipping_postal_code || 12950),
-                        destination_coordinate: {
-                            latitude: effectiveDestLat,
-                            longitude: effectiveDestLng,
-                        },
+                        ...(Number.isFinite(destPostal) && destPostal > 0 ? { destination_postal_code: destPostal } : {}),
+                        ...(isValidLatLng(destLat, destLng)
+                            ? { destination_coordinate: { latitude: destLat, longitude: destLng } }
+                            : {}),
                         courier_company: courierCompany,
                         courier_type: courierType,
                         delivery_type: "now",
                         items: itemsPayload,
-                        ...(order.destination_area_id ? { destination_area_id: order.destination_area_id } : {}),
-                        ...((order.origin_area_id || order.store?.biteship_area_id)
-                            ? { origin_area_id: order.origin_area_id || order.store?.biteship_area_id }
-                            : {}),
+                        ...(destAreaId ? { destination_area_id: destAreaId } : {}),
+                        ...(originAreaId ? { origin_area_id: originAreaId } : {}),
                     };
 
                     let biteshipRes: Response;
@@ -718,12 +918,12 @@ serve(async (req) => {
                     } catch (fetchErr: unknown) {
                         const fetchErrObj = fetchErr as Error;
                         console.error("Biteship fetch network error:", fetchErrObj);
+                        await dbClient.rpc("release_order_biteship_booking_lock", {p_order_id: order.id});
                         return jsonResponse({
-                            error: `Gagal terhubung ke server Biteship (${fetchErrObj.message || "Network Error"}). Periksa koneksi internet.`
+                            error: "Gagal terhubung ke server ekspedisi Biteship. Silakan coba beberapa saat lagi."
                         }, 502);
                     }
 
-                    // Log call to biteship_api_logs using dbClient (service role) to guarantee persistence
                     try {
                         await dbClient.from("biteship_api_logs").insert({
                             url: "https://api.biteship.com/v1/orders",
@@ -738,13 +938,11 @@ serve(async (req) => {
                         console.warn("Log insert error:", logErr);
                     }
 
-                    // LAPIS 2: Handle duplicate reference_id response strictly WITHOUT blind suffix bypass
                     const rawErr = String(bsData.error || bsData.message || "").toLowerCase();
                     const isDuplicateRef = rawErr.includes("reference id has already been used") || bsData.code === 40002060;
 
                     if (isDuplicateRef) {
-                        console.warn(`[Anti-Duplication] Biteship reports reference_id ${order.order_number} already used.`);
-                        // Check if we can recover the existing order details from logs
+                        console.warn(`[Anti-Duplication] Biteship reports reference_id ${referenceId} already used.`);
                         const { data: recoveredLogs } = await dbClient
                             .from("biteship_api_logs")
                             .select("response_body")
@@ -752,7 +950,7 @@ serve(async (req) => {
                             .eq("method", "POST")
                             .gte("status_code", 200)
                             .lte("status_code", 299)
-                            .filter("request_body->>reference_id", "eq", order.order_number)
+                            .filter("request_body->>reference_id", "eq", referenceId)
                             .order("created_at", { ascending: false })
                             .limit(1);
 
@@ -772,20 +970,19 @@ serve(async (req) => {
                             if (prevOrder.courier?.driver_plate_number) updates.driver_vehicle_plate = prevOrder.courier.driver_plate_number;
                             if (prevOrder.courier?.link) updates.tracking_url = prevOrder.courier.link;
                         } else {
-                            // DO NOT create a second order! Return safe explanation to user
+                            await dbClient.rpc("release_order_biteship_booking_lock", {p_order_id: order.id});
                             return jsonResponse({
-                                error: `Pesanan (${order.order_number}) sudah pernah terdaftar di sistem Biteship. Demi mencegah pemotongan saldo atau penjemputan ganda, sistem tidak membuat pesanan kedua. Silakan periksa dashboard Biteship atau gunakan opsi Input Resi Manual.`
+                                error: `Pesanan (${referenceId}) sudah pernah terdaftar di sistem Biteship. Demi mencegah penjemputan ganda, silakan periksa dashboard Biteship atau gunakan opsi Input Resi Manual.`
                             }, 400);
                         }
                     } else if (!biteshipRes.ok || !bsData.id) {
                         console.error("Biteship order rejected:", biteshipRes.status, bsData);
+                        await dbClient.rpc("release_order_biteship_booking_lock", {p_order_id: order.id});
                         const friendlyError = toFriendlyBiteshipError(bsData, biteshipRes.status);
                         return jsonResponse({
-                            error: friendlyError,
-                            details: bsData
+                            error: friendlyError
                         }, 400);
                     } else {
-                        // Live order created successfully in Biteship
                         updates.biteship_order_id = bsData.id;
                         const realWaybill = bsData.courier?.waybill_id || bsData.courier?.tracking_id || "";
                         updates.waybill_id = realWaybill;
@@ -806,11 +1003,11 @@ serve(async (req) => {
                             {
                                 status: updates.tracking_status,
                                 checkpoint_name: "Pickup / Booking Biteship",
-                                note: `Order kurir ${shippingProvider} berhasil dibuat di Biteship`,
+                                note: `Order kurir ${effectiveShippingProvider} berhasil dibuat di Biteship`,
                                 driver_name: resolvedDriverName,
                                 tracking_url: bsData.courier?.link || null,
-                                latitude: effectiveOriginLat,
-                                longitude: effectiveOriginLng,
+                                latitude: isValidLatLng(originLat, originLng) ? originLat : null,
+                                longitude: isValidLatLng(originLat, originLng) ? originLng : null,
                                 timestamp: new Date().toISOString(),
                             },
                         ];
@@ -832,7 +1029,7 @@ serve(async (req) => {
                     {
                         status: "on_delivery",
                         checkpoint_name: "Input Resi Pengiriman",
-                        note: `Nomor resi ${trackingNumber} (${shippingProvider}) diinput oleh penjual`,
+                        note: `Nomor resi ${trackingNumber} (${effectiveShippingProvider}) diinput oleh penjual`,
                         timestamp: new Date().toISOString(),
                     },
                 ];
@@ -842,16 +1039,15 @@ serve(async (req) => {
                 shippedAt = new Date().toISOString();
                 updates.shipped_at = shippedAt;
             }
-            updates.shipping_provider = shippingProvider;
-            if (body.driver_name && updates.driver_name === undefined) {
-                // Only set driver if not already populated from real courier
-                updates.driver_name = body.driver_name;
-            }
-            if (body.driver_phone && updates.driver_phone === undefined) {
-                updates.driver_phone = body.driver_phone;
-            }
-            if (body.biteship_order_id && updates.biteship_order_id === undefined) {
-                updates.biteship_order_id = body.biteship_order_id;
+            if (!isBiteshipCourierOrder) {
+                updates.shipping_provider = shippingProvider;
+                if (body.driver_name && updates.driver_name === undefined) {
+                    // Only allow manual driver info on local/non-Biteship orders
+                    updates.driver_name = body.driver_name;
+                }
+                if (body.driver_phone && updates.driver_phone === undefined) {
+                    updates.driver_phone = body.driver_phone;
+                }
             }
         }
 
@@ -884,8 +1080,8 @@ serve(async (req) => {
             console.error("Order update error:", updatedOrderError);
 
             return jsonResponse({
-                error: `Gagal memperbarui status pesanan: ${updatedOrderError.message}`
-            }, 400);
+                error: "Gagal memperbarui status pesanan. Silakan coba lagi."
+            }, 500);
         }
 
         /**

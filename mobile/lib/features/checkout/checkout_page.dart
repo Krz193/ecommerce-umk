@@ -303,8 +303,6 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
 
       if (!mounted) return;
 
-      debugPrint(result.toString());
-
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(

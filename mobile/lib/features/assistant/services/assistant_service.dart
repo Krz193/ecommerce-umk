@@ -108,82 +108,26 @@ class AssistantService {
     }
   }
 
-  Future<void> createEngagementLog({
-    required String storeId,
-    required String title,
-    required String actionType,
-    String? description,
-    String? channel,
-    int reachCount = 0,
-    int likesCount = 0,
-    int commentsCount = 0,
-    int sharesCount = 0,
-    int inquiriesCount = 0,
-  }) async {
-    final userId = supabase.auth.currentUser?.id;
-    if (userId == null) throw Exception('Pengguna belum terautentikasi');
+  Future<Map<String, dynamic>> syncContentEngagement(String contentId) async {
+    final response = await supabase.functions
+        .invoke('sync-content-engagement', body: {'content_id': contentId})
+        .timeout(const Duration(seconds: 50));
 
-    await supabase.from('assistance_logs').insert({
-      'assistant_id': userId,
-      'store_id': storeId,
-      'action_type': actionType,
-      'title': title,
-      'description': description,
-      'channel': channel,
-      'reach_count': reachCount,
-      'likes_count': likesCount,
-      'comments_count': commentsCount,
-      'shares_count': sharesCount,
-      'inquiries_count': inquiriesCount,
-      'metadata': {
-        'channel': channel,
-        'reach_count': reachCount,
-        'likes_count': likesCount,
-        'comments_count': commentsCount,
-        'shares_count': sharesCount,
-        'inquiries_count': inquiriesCount,
-      },
-    });
-  }
+    if (response.status != 200) {
+      final errData = response.data;
+      final message = errData is Map
+          ? (errData['error'] ??
+                errData['message'] ??
+                'Gagal menyinkronkan engagement konten')
+          : 'Gagal menyinkronkan engagement konten';
+      throw Exception(message);
+    }
 
-  Future<void> updateAssistanceLog({
-    required String logId,
-    required String title,
-    required String actionType,
-    String? description,
-    String? channel,
-    int reachCount = 0,
-    int likesCount = 0,
-    int commentsCount = 0,
-    int sharesCount = 0,
-    int inquiriesCount = 0,
-  }) async {
-    await supabase
-        .from('assistance_logs')
-        .update({
-          'title': title,
-          'action_type': actionType,
-          'description': description,
-          'channel': channel,
-          'reach_count': reachCount,
-          'likes_count': likesCount,
-          'comments_count': commentsCount,
-          'shares_count': sharesCount,
-          'inquiries_count': inquiriesCount,
-          'metadata': {
-            'channel': channel,
-            'reach_count': reachCount,
-            'likes_count': likesCount,
-            'comments_count': commentsCount,
-            'shares_count': sharesCount,
-            'inquiries_count': inquiriesCount,
-          },
-        })
-        .eq('id', logId);
-  }
-
-  Future<void> deleteAssistanceLog(String logId) async {
-    await supabase.from('assistance_logs').delete().eq('id', logId);
+    final data = response.data;
+    if (data is Map) {
+      return Map<String, dynamic>.from(data);
+    }
+    return const <String, dynamic>{};
   }
 
   Future<List<BuyerDonationRecord>> getStoreDonationsList(String storeId) async {
@@ -417,49 +361,53 @@ class AssistantService {
     required String externalUrl,
     String? body,
     String? productId,
-    int reachCount = 0,
-    int likesCount = 0,
-    int commentsCount = 0,
-    int sharesCount = 0,
-    int inquiriesCount = 0,
+    int? reachCount,
+    int? likesCount,
+    int? commentsCount,
+    int? sharesCount,
+    int? inquiriesCount,
   }) async {
+    final updateData = <String, dynamic>{
+      'title': title,
+      'content_type': contentType,
+      'social_platform': socialPlatform,
+      'media_format': mediaFormat,
+      'external_url': externalUrl,
+      'body': body,
+      'product_id': productId,
+      'is_active': true,
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+    if (reachCount != null) updateData['reach_count'] = reachCount;
+    if (likesCount != null) updateData['likes_count'] = likesCount;
+    if (commentsCount != null) updateData['comments_count'] = commentsCount;
+    if (sharesCount != null) updateData['shares_count'] = sharesCount;
+    if (inquiriesCount != null) updateData['inquiries_count'] = inquiriesCount;
+
     await supabase
         .from('store_contents')
-        .update({
-          'title': title,
-          'content_type': contentType,
-          'social_platform': socialPlatform,
-          'media_format': mediaFormat,
-          'external_url': externalUrl,
-          'body': body,
-          'product_id': productId,
-          'is_active': true,
-          'reach_count': reachCount,
-          'likes_count': likesCount,
-          'comments_count': commentsCount,
-          'shares_count': sharesCount,
-          'inquiries_count': inquiriesCount,
-          'updated_at': DateTime.now().toIso8601String(),
-        })
+        .update(updateData)
         .eq('id', contentId);
+
+    final metadata = <String, dynamic>{
+      'content_id': contentId,
+      'media_format': mediaFormat,
+      'social_platform': socialPlatform,
+      'external_url': externalUrl,
+      'reach_count': ?reachCount,
+      'likes_count': ?likesCount,
+      'comments_count': ?commentsCount,
+      'shares_count': ?sharesCount,
+      'inquiries_count': ?inquiriesCount,
+    };
 
     await logActivity(
       storeId: storeId,
       actionType: 'update_content',
       title: 'Memperbarui Konten: $title',
       description:
-          'Asisten UMK memperbarui konten & engagement di $socialPlatform ($mediaFormat)',
-      metadata: {
-        'content_id': contentId,
-        'media_format': mediaFormat,
-        'social_platform': socialPlatform,
-        'external_url': externalUrl,
-        'reach_count': reachCount,
-        'likes_count': likesCount,
-        'comments_count': commentsCount,
-        'shares_count': sharesCount,
-        'inquiries_count': inquiriesCount,
-      },
+          'Asisten UMK memperbarui konten di $socialPlatform ($mediaFormat)',
+      metadata: metadata,
     );
   }
 

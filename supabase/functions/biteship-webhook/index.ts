@@ -1,46 +1,36 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { verifyBiteshipSignature } from "../_shared/biteship.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-biteship-signature, x-signature",
-};
+async function findOrderSafely(
+  supabase: SupabaseClient,
+  selectColumns: string,
+  candidates: Array<{ column: string; value: string | null | undefined }>
+) {
+  for (const { column, value } of candidates) {
+    const clean = typeof value === "string" ? value.trim() : "";
+    if (!clean) continue;
 
-/**
- * [WHK-001] HMAC SHA256 Signature Verification Middleware
- * Extracts signature header, hashes raw payload with secret key, and compares using timing-safe comparison.
- */
-async function verifyHmacSha256Signature(secret: string, payload: string, signature: string): Promise<boolean> {
-  try {
-    const encoder = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      "raw",
-      encoder.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"]
-    );
-    const signatureBuffer = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
-    const computedSignature = Array.from(new Uint8Array(signatureBuffer))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
+    const { data, error } = await supabase
+      .from("orders")
+      .select(selectColumns)
+      .eq(column, clean)
+      .maybeSingle();
 
-    // Constant-time string comparison to prevent timing attacks
-    if (computedSignature.length !== signature.length) return false;
-    let mismatch = 0;
-    for (let i = 0; i < computedSignature.length; i++) {
-      mismatch |= computedSignature.charCodeAt(i) ^ signature.charCodeAt(i);
+    if (error) {
+      console.warn(`[WHK-002] Error looking up order by ${column}:`, error);
+      continue;
     }
-    return mismatch === 0;
-  } catch (err) {
-    console.error("[WHK-001] Signature computation error:", err);
-    return false;
+    if (data) {
+      return data as Record<string, any>;
+    }
   }
+  return null;
 }
 
 /**
  * [FIN-001] Webhook Discrepancy Handler
- * Updates actual shipping cost in database and adjusts seller store balance based on courier difference.
+ * Updates actual shipping cost in database and records discrepancy row.
  */
 async function processDiscrepancy(supabase: SupabaseClient, payload: any) {
   const {
@@ -55,17 +45,25 @@ async function processDiscrepancy(supabase: SupabaseClient, payload: any) {
 
   console.log("[FIN-001] Processing discrepancy webhook for order:", order_id);
 
-  // 1. Locate the order
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order_id);
-  let query = supabase.from("orders").select("id, store_id, shipping_cost, total_amount");
-  if (isUuid) {
-    query = query.or(`id.eq.${order_id},biteship_order_id.eq.${order_id}`);
-  } else {
-    query = query.or(`order_number.eq.${order_id},biteship_order_id.eq.${order_id}`);
-  }
+  const cleanOrderId = typeof order_id === "string" ? order_id.trim() : "";
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanOrderId);
+  const referenceId = typeof payload.reference_id === "string"
+    ? payload.reference_id.trim()
+    : (typeof payload.metadata?.reference_id === "string" ? payload.metadata.reference_id.trim() : "");
 
-  const { data: order, error: orderError } = await query.maybeSingle();
-  if (orderError || !order) {
+  const order = await findOrderSafely(
+    supabase,
+    "id, store_id, shipping_cost, total_amount",
+    [
+      { column: "biteship_order_id", value: cleanOrderId },
+      ...(isUuid
+        ? [{ column: "id", value: cleanOrderId }]
+        : [{ column: "order_number", value: cleanOrderId }]),
+      { column: "order_number", value: referenceId },
+    ]
+  );
+
+  if (!order) {
     console.warn("[FIN-001] Order not found for discrepancy update:", order_id);
     return;
   }
@@ -121,104 +119,101 @@ async function processQueuedWebhookJob(supabase: SupabaseClient, jobId: string, 
 
     const referenceId = payload.reference_id || payload.metadata?.reference_id;
     const waybillId = courier_waybill_id || courier_tracking_id || payload.waybill_id || payload.tracking_id;
+    const cleanOrderId = typeof order_id === "string" ? order_id.trim() : "";
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanOrderId);
 
-    // Locate the target order across all possible identifiers
-    const orFilters: string[] = [];
-    if (order_id) {
-      orFilters.push(`biteship_order_id.eq.${order_id}`);
-      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order_id)) {
-        orFilters.push(`id.eq.${order_id}`);
+    const order = await findOrderSafely(
+      supabase,
+      "id, status, payment_status, biteship_order_id, tracking_status, tracking_history",
+      [
+        { column: "biteship_order_id", value: cleanOrderId },
+        ...(isUuid
+          ? [{ column: "id", value: cleanOrderId }]
+          : [{ column: "order_number", value: cleanOrderId }]),
+        { column: "order_number", value: typeof referenceId === "string" ? referenceId : null },
+        { column: "waybill_id", value: typeof waybillId === "string" ? waybillId : null },
+        { column: "tracking_number", value: typeof waybillId === "string" ? waybillId : null },
+      ]
+    );
+
+    if (order) {
+      console.log(`[WHK-002] Successfully matched order ${order.id} for event: ${event || status}`);
+      const resolvedDriverName = courier_driver_name || payload.courier?.driver_name || payload.courier?.name || null;
+      const resolvedDriverPhone = courier_driver_phone || payload.courier?.driver_phone || payload.courier?.phone || null;
+      const resolvedPlate = payload.courier_driver_plate_number || payload.courier?.driver_plate_number || null;
+      const resolvedTrackingUrl = courier_link || payload.courier?.link || payload.link || null;
+      const resolvedLat = payload.courier_coordinate?.latitude ?? payload.courier?.coordinate?.latitude ?? payload.latitude ?? null;
+      const resolvedLng = payload.courier_coordinate?.longitude ?? payload.courier?.coordinate?.longitude ?? payload.longitude ?? null;
+      const resolvedNote = payload.note || payload.courier_note || `Pembaruan status Biteship: ${status || event}`;
+      const resolvedCheckpointName = payload.location || payload.courier?.location || null;
+
+      const resolvedStatus = String(status || event || "").trim();
+      const resolvedUpdatedAt =
+        (typeof payload.updated_at === "string" && payload.updated_at.trim()) ||
+        (typeof payload.courier?.updated_at === "string" && payload.courier.updated_at.trim()) ||
+        (typeof payload.timestamp === "string" && payload.timestamp.trim()) ||
+        null;
+
+      const existingHistory = Array.isArray(order.tracking_history)
+        ? order.tracking_history.filter(
+            (entry: unknown): entry is Record<string, unknown> =>
+              Boolean(entry && typeof entry === "object")
+          )
+        : [];
+
+      const isDuplicateHistory = existingHistory.some((entry) => {
+        const entryStatus = String(entry.status ?? "").trim();
+        const entryNote = String(entry.note ?? "").trim();
+        const entryUpdatedAt = String(entry.updated_at ?? "").trim();
+        return (
+          entryStatus === resolvedStatus &&
+          entryNote === String(resolvedNote ?? "").trim() &&
+          entryUpdatedAt === String(resolvedUpdatedAt ?? "").trim()
+        );
+      });
+
+      const historyEntry = {
+        status: resolvedStatus,
+        checkpoint_name: resolvedCheckpointName,
+        note: resolvedNote,
+        driver_name: resolvedDriverName,
+        tracking_url: resolvedTrackingUrl,
+        latitude: typeof resolvedLat === "number" && Number.isFinite(resolvedLat) ? resolvedLat : null,
+        longitude: typeof resolvedLng === "number" && Number.isFinite(resolvedLng) ? resolvedLng : null,
+        updated_at: resolvedUpdatedAt,
+        timestamp: resolvedUpdatedAt ?? new Date().toISOString(),
+      };
+
+      const { data: trackRes, error: trackErr } = await supabase.rpc(
+        "apply_biteship_webhook_tracking",
+        {
+          p_order_id: order.id,
+          p_tracking_status: resolvedStatus,
+          p_biteship_order_id: cleanOrderId || null,
+          p_waybill_id: typeof waybillId === "string" ? waybillId : null,
+          p_driver_name: resolvedDriverName,
+          p_driver_phone: resolvedDriverPhone,
+          p_driver_plate: resolvedPlate,
+          p_tracking_url: resolvedTrackingUrl,
+          p_driver_lat: typeof resolvedLat === "number" && Number.isFinite(resolvedLat) ? resolvedLat : null,
+          p_driver_lng: typeof resolvedLng === "number" && Number.isFinite(resolvedLng) ? resolvedLng : null,
+          p_history_entries: isDuplicateHistory ? [] : [historyEntry],
+          p_replace_history: false,
+        }
+      );
+
+      if (trackErr || trackRes?.ok !== true) {
+        console.error("[WHK-002] Failed to update order via RPC from webhook:", trackErr ?? trackRes);
+        throw new Error(
+          trackErr?.message ||
+            String(trackRes?.error ?? "") ||
+            "Failed to update order via RPC from webhook"
+        );
       } else {
-        orFilters.push(`order_number.eq.${order_id}`);
+        console.log(`[WHK-002] Successfully updated order ${order.id} status to ${status || event} (recovered=${Boolean(trackRes?.recovered_for_rebook)})`);
       }
-    }
-    if (referenceId) {
-      orFilters.push(`order_number.eq.${referenceId}`);
-    }
-    if (waybillId) {
-      orFilters.push(`waybill_id.eq.${waybillId}`);
-      orFilters.push(`tracking_number.eq.${waybillId}`);
-    }
-
-    if (orFilters.length > 0) {
-      const { data: order, error: findError } = await supabase
-        .from("orders")
-        .select("id, status, payment_status, biteship_order_id, tracking_status, tracking_history")
-        .or(orFilters.join(","))
-        .maybeSingle();
-
-      if (findError) {
-        console.warn("[WHK-002] Error looking up order for webhook:", findError);
-      }
-
-      if (order) {
-        console.log(`[WHK-002] Successfully matched order ${order.id} for event: ${event || status}`);
-        const resolvedDriverName = courier_driver_name || payload.courier?.driver_name || payload.courier?.name || null;
-        const resolvedDriverPhone = courier_driver_phone || payload.courier?.driver_phone || payload.courier?.phone || null;
-        const resolvedPlate = payload.courier_driver_plate_number || payload.courier?.driver_plate_number || null;
-        const resolvedTrackingUrl = courier_link || payload.courier?.link || payload.link || null;
-        const resolvedLat = payload.courier_coordinate?.latitude ?? payload.courier?.coordinate?.latitude ?? payload.latitude ?? null;
-        const resolvedLng = payload.courier_coordinate?.longitude ?? payload.courier?.coordinate?.longitude ?? payload.longitude ?? null;
-        const resolvedNote = payload.note || payload.courier_note || `Pembaruan status Biteship: ${status || event}`;
-        const resolvedCheckpointName = payload.location || payload.courier?.location || null;
-
-        const history = Array.isArray(order.tracking_history) ? order.tracking_history : [];
-        history.push({
-          status: status || event,
-          checkpoint_name: resolvedCheckpointName,
-          note: resolvedNote,
-          driver_name: resolvedDriverName,
-          tracking_url: resolvedTrackingUrl,
-          latitude: typeof resolvedLat === "number" ? resolvedLat : null,
-          longitude: typeof resolvedLng === "number" ? resolvedLng : null,
-          timestamp: new Date().toISOString(),
-        });
-
-        const updateFields: Record<string, any> = {
-          tracking_status: status || event,
-          tracking_history: history,
-          updated_at: new Date().toISOString(),
-        };
-
-        if (order_id && !order.biteship_order_id) {
-          updateFields.biteship_order_id = order_id;
-        }
-
-        if (waybillId) {
-          updateFields.waybill_id = waybillId;
-          updateFields.tracking_number = waybillId;
-        }
-        if (resolvedDriverName) updateFields.driver_name = resolvedDriverName;
-        if (resolvedDriverPhone) updateFields.driver_phone = resolvedDriverPhone;
-        if (resolvedPlate) updateFields.driver_vehicle_plate = resolvedPlate;
-        if (resolvedTrackingUrl) updateFields.tracking_url = resolvedTrackingUrl;
-        if (typeof resolvedLat === "number" && typeof resolvedLng === "number" && Number.isFinite(resolvedLat) && Number.isFinite(resolvedLng)) {
-          updateFields.driver_latitude = resolvedLat;
-          updateFields.driver_longitude = resolvedLng;
-          updateFields.driver_last_updated = new Date().toISOString();
-        }
-
-        if (status === "picking_up" || status === "allocated" || status === "dropping_off" || status === "picked") {
-          if (order.status === "processing" && order.payment_status === "paid") {
-            updateFields.status = "shipped";
-            updateFields.shipped_at = new Date().toISOString();
-          }
-        } else if (status === "delivered") {
-          if (order.payment_status === "paid" && order.status !== "cancelled") {
-            updateFields.status = "completed";
-            updateFields.completed_at = new Date().toISOString();
-          }
-        }
-
-        const { error: updateErr } = await supabase.from("orders").update(updateFields).eq("id", order.id);
-        if (updateErr) {
-          console.error("[WHK-002] Failed to update order from webhook:", updateErr);
-        } else {
-          console.log(`[WHK-002] Successfully updated order ${order.id} status to ${status || event}`);
-        }
-      } else {
-        console.warn("[WHK-002] Webhook received but no matching order found for identifiers:", orFilters);
-      }
+    } else {
+      console.warn("[WHK-002] Webhook received but no matching order found for payload identifiers");
     }
 
     // Mark job completed in queue [WHK-002]
@@ -239,8 +234,11 @@ async function processQueuedWebhookJob(supabase: SupabaseClient, jobId: string, 
 
 serve(async (req) => {
   const startTime = Date.now();
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   const supabase = createClient(
@@ -254,15 +252,15 @@ serve(async (req) => {
   try {
     rawBody = await req.text();
     payload = JSON.parse(rawBody || "{}");
-  } catch (e) {
+  } catch (_e) {
     return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
       status: 400,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
     });
   }
 
   // Accept empty request body / ping upon Biteship webhook installation
-  if (!rawBody || Object.keys(payload).length === 0 || req.method === "GET") {
+  if (!rawBody || Object.keys(payload).length === 0) {
     return new Response(
       JSON.stringify({
         success: true,
@@ -270,7 +268,7 @@ serve(async (req) => {
       }),
       {
         status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
       }
     );
   }
@@ -291,35 +289,19 @@ serve(async (req) => {
       JSON.stringify({ error: "Webhook secret not configured" }),
       {
         status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
       }
     );
   }
 
-  const isValid = await verifyHmacSha256Signature(secretKey, rawBody, signatureHeader ?? "");
+  const isValid = await verifyBiteshipSignature(rawBody, signatureHeader, secretKey);
   if (!isValid) {
     console.warn("[WHK-001] Rejected webhook: Invalid HMAC SHA256 signature");
-
-    // [OBS-001] Log rejected signature attempt
-    try {
-      await supabase.from("biteship_api_logs").insert({
-        url: req.url,
-        method: req.method,
-        request_body: payload,
-        status_code: 401,
-        response_body: { error: "Unauthorized: Invalid webhook signature" },
-        duration_ms: Date.now() - startTime,
-        error_message: "Signature verification failed",
-      });
-    } catch {
-      // ignore log error
-    }
-
     return new Response(
       JSON.stringify({ error: "Unauthorized: Invalid webhook signature" }),
       {
         status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
       }
     );
   }
@@ -343,6 +325,33 @@ serve(async (req) => {
 
   const durationMs = Date.now() - startTime;
 
+  if (queueError || !job?.id) {
+    console.error("[WHK-002] Failed to enqueue webhook job:", queueError);
+    try {
+      await supabase.from("biteship_api_logs").insert({
+        url: req.url,
+        method: req.method,
+        request_body: payload,
+        status_code: 500,
+        response_body: { error: "Failed to enqueue webhook job" },
+        duration_ms: durationMs,
+        error_message: queueError?.message ?? "Failed to enqueue webhook job",
+      });
+    } catch {
+      // ignore log error
+    }
+
+    return new Response(
+      JSON.stringify({
+        error: "Failed to enqueue webhook job",
+      }),
+      {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      }
+    );
+  }
+
   // [OBS-001] Pencatatan Raw Request & Response to centralized database log
   try {
     await supabase.from("biteship_api_logs").insert({
@@ -350,7 +359,7 @@ serve(async (req) => {
       method: req.method,
       request_body: payload,
       status_code: 200,
-      response_body: { success: true, queued: true, job_id: job?.id },
+      response_body: { success: true, queued: true, job_id: job.id },
       duration_ms: durationMs,
     });
   } catch (e: unknown) {
@@ -358,14 +367,11 @@ serve(async (req) => {
   }
 
   // Asynchronously execute worker in background (non-blocking)
-  if (job?.id) {
-    // EdgeRuntime.waitUntil if available, or direct unawaited promise
-    const backgroundTask = processQueuedWebhookJob(supabase, job.id, payload);
+  const backgroundTask = processQueuedWebhookJob(supabase, job.id, payload);
+  // @ts-ignore
+  if (typeof EdgeRuntime !== "undefined" && typeof EdgeRuntime.waitUntil === "function") {
     // @ts-ignore
-    if (typeof EdgeRuntime !== "undefined" && typeof EdgeRuntime.waitUntil === "function") {
-      // @ts-ignore
-      EdgeRuntime.waitUntil(backgroundTask);
-    }
+    EdgeRuntime.waitUntil(backgroundTask);
   }
 
   // Instant response within < 500ms
@@ -378,7 +384,7 @@ serve(async (req) => {
     }),
     {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
     }
   );
 });

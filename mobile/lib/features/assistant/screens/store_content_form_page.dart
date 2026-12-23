@@ -9,6 +9,32 @@ import 'package:mobile/features/assistant/providers/assistant_providers.dart';
 import 'package:mobile/features/donation/services/buyer_donation_service.dart';
 import 'package:mobile/features/store/providers/store_provider.dart';
 
+/// Detects a supported social media platform from a pasted content URL.
+String? detectSocialPlatformFromUrl(String rawUrl) {
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return null;
+
+  final normalized = trimmed.contains('://') ? trimmed : 'https://$trimmed';
+  final uri = Uri.tryParse(normalized);
+  final host = uri?.host.toLowerCase() ?? '';
+  if (host.isEmpty) return null;
+
+  bool matchesHost(String domain) => host == domain || host.endsWith('.$domain');
+
+  if (matchesHost('youtube.com') || matchesHost('youtu.be')) return 'youtube';
+  if (matchesHost('instagram.com') || matchesHost('instagr.am')) {
+    return 'instagram';
+  }
+  if (matchesHost('tiktok.com')) return 'tiktok';
+  if (matchesHost('facebook.com') ||
+      matchesHost('fb.watch') ||
+      matchesHost('fb.com')) {
+    return 'facebook';
+  }
+  if (matchesHost('wa.me') || matchesHost('whatsapp.com')) return 'whatsapp';
+  return null;
+}
+
 class StoreContentFormPage extends ConsumerStatefulWidget {
   final String storeId;
   final StoreContentModel? existingContent;
@@ -29,11 +55,6 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
   late TextEditingController _titleController;
   late TextEditingController _bodyController;
   late TextEditingController _externalUrlController;
-  late TextEditingController _reachController;
-  late TextEditingController _likesController;
-  late TextEditingController _commentsController;
-  late TextEditingController _sharesController;
-  late TextEditingController _inquiriesController;
   late String _contentType;
   late String _mediaFormat;
   late String _socialPlatform;
@@ -62,7 +83,6 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
     {'value': 'youtube', 'label': 'YouTube'},
     {'value': 'facebook', 'label': 'Facebook'},
     {'value': 'whatsapp', 'label': 'WhatsApp'},
-    {'value': 'marketplace', 'label': 'Marketplace'},
   ];
 
   String _resolveOption(
@@ -84,21 +104,6 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
     _bodyController = TextEditingController(text: existing?.body ?? '');
     _externalUrlController = TextEditingController(
       text: existing?.externalUrl ?? '',
-    );
-    _reachController = TextEditingController(
-      text: (existing?.reachCount ?? 0).toString(),
-    );
-    _likesController = TextEditingController(
-      text: (existing?.likesCount ?? 0).toString(),
-    );
-    _commentsController = TextEditingController(
-      text: (existing?.commentsCount ?? 0).toString(),
-    );
-    _sharesController = TextEditingController(
-      text: (existing?.sharesCount ?? 0).toString(),
-    );
-    _inquiriesController = TextEditingController(
-      text: (existing?.inquiriesCount ?? 0).toString(),
     );
 
     _contentType = _resolveOption(
@@ -124,17 +129,7 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
     _titleController.dispose();
     _bodyController.dispose();
     _externalUrlController.dispose();
-    _reachController.dispose();
-    _likesController.dispose();
-    _commentsController.dispose();
-    _sharesController.dispose();
-    _inquiriesController.dispose();
     super.dispose();
-  }
-
-  int _parseMetric(TextEditingController controller) {
-    final parsed = int.tryParse(controller.text.trim()) ?? 0;
-    return parsed < 0 ? 0 : parsed;
   }
 
   Future<void> _submitForm() async {
@@ -148,11 +143,6 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
       final service = ref.read(assistantServiceProvider);
       final externalUrl = _externalUrlController.text.trim();
       final bodyText = _bodyController.text.trim();
-      final reachCount = _parseMetric(_reachController);
-      final likesCount = _parseMetric(_likesController);
-      final commentsCount = _parseMetric(_commentsController);
-      final sharesCount = _parseMetric(_sharesController);
-      final inquiriesCount = _parseMetric(_inquiriesController);
 
       if (widget.existingContent == null) {
         await service.createStoreContent(
@@ -164,11 +154,6 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
           externalUrl: externalUrl,
           body: bodyText.isEmpty ? null : bodyText,
           productId: _productId,
-          reachCount: reachCount,
-          likesCount: likesCount,
-          commentsCount: commentsCount,
-          sharesCount: sharesCount,
-          inquiriesCount: inquiriesCount,
         );
       } else {
         await service.updateStoreContent(
@@ -181,11 +166,6 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
           externalUrl: externalUrl,
           body: bodyText.isEmpty ? null : bodyText,
           productId: _productId,
-          reachCount: reachCount,
-          likesCount: likesCount,
-          commentsCount: commentsCount,
-          sharesCount: sharesCount,
-          inquiriesCount: inquiriesCount,
         );
       }
 
@@ -194,8 +174,8 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
           SnackBar(
             content: Text(
               widget.existingContent == null
-                  ? 'Konten & engagement berhasil dicatat!'
-                  : 'Konten & engagement berhasil diperbarui!',
+                  ? 'Konten berhasil dicatat!'
+                  : 'Konten berhasil diperbarui!',
             ),
           ),
         );
@@ -218,27 +198,6 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
     }
   }
 
-  Widget _buildMetricField(TextEditingController controller, String label) {
-    return TextFormField(
-      controller: controller,
-      keyboardType: TextInputType.number,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-      ),
-      validator: (val) {
-        final text = val?.trim() ?? '';
-        if (text.isEmpty) return null;
-        final number = int.tryParse(text);
-        if (number == null || number < 0) {
-          return 'Angka tidak valid';
-        }
-        return null;
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existingContent != null;
@@ -249,7 +208,7 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          isEditing ? 'Edit Konten & Engagement' : 'Catat Konten & Engagement',
+          isEditing ? 'Edit Konten' : 'Catat Konten',
         ),
       ),
       body: SingleChildScrollView(
@@ -277,7 +236,7 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Catat platform eksternal tempat konten UMK diupload, link bukti tayang, dan angka engagement untuk dipantau Pemilik UMK.',
+                        'Catat platform eksternal dan link bukti tayang konten UMK. Metrik engagement disinkronkan otomatis dari platform melalui tombol Sync.',
                         style: TextStyle(
                           fontSize: 12,
                           color: Color(0xFF9A3412),
@@ -308,10 +267,12 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
               const SizedBox(height: 16),
 
               DropdownButtonFormField<String>(
+                key: ValueKey(_socialPlatform),
                 isExpanded: true,
                 initialValue: _socialPlatform,
                 decoration: const InputDecoration(
-                  labelText: 'Platform Eksternal *',
+                  labelText: 'Platform Media Sosial *',
+                  helperText: 'Otomatis menyesuaikan saat link ditempel',
                   border: OutlineInputBorder(),
                 ),
                 items: _socialPlatformOptions.map((opt) {
@@ -338,6 +299,14 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
               TextFormField(
                 controller: _externalUrlController,
                 keyboardType: TextInputType.url,
+                onChanged: (val) {
+                  final detected = detectSocialPlatformFromUrl(val);
+                  if (detected != null && detected != _socialPlatform) {
+                    setState(() {
+                      _socialPlatform = detected;
+                    });
+                  }
+                },
                 decoration: const InputDecoration(
                   labelText: 'Link Bukti Konten Eksternal *',
                   hintText:
@@ -529,46 +498,6 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
                 ],
               ),
 
-              const SizedBox(height: 20),
-
-              const Text(
-                'Metrik Engagement Konten',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Isi angka performa konten dari insight platform eksternal.',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildMetricField(_reachController, 'Views / Reach'),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: _buildMetricField(_likesController, 'Likes')),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildMetricField(_commentsController, 'Komentar'),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildMetricField(_sharesController, 'Shares'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _buildMetricField(
-                _inquiriesController,
-                'Leads / Chat Masuk / Konversi',
-              ),
-
               const SizedBox(height: 24),
 
               SizedBox(
@@ -586,9 +515,7 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
                           ),
                         )
                       : Text(
-                          isEditing
-                              ? 'Simpan Perubahan'
-                              : 'Simpan Konten & Engagement',
+                          isEditing ? 'Simpan Perubahan' : 'Simpan Konten',
                           style: const TextStyle(fontSize: 16),
                         ),
                 ),

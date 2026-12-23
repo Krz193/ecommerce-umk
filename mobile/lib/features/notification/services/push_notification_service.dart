@@ -19,6 +19,16 @@ const _channelDescription =
     'Notifikasi pesanan, transaksi, dan pengumuman penting';
 const _permissionAskedKey = 'notif_permission_asked';
 
+bool isSupportedPushPlatform(TargetPlatform platform, {bool isWeb = kIsWeb}) {
+  return !isWeb &&
+      (platform == TargetPlatform.android || platform == TargetPlatform.iOS);
+}
+
+bool isNotificationPermissionAuthorized(AuthorizationStatus status) {
+  return status == AuthorizationStatus.authorized ||
+      status == AuthorizationStatus.provisional;
+}
+
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
@@ -42,13 +52,14 @@ class PushNotificationService {
   PushPayload? _pendingPayload;
   bool _initialized = false;
   bool _isActive = false;
+  bool _hasAuthorizedPermission = false;
 
   bool get isActive => _isActive;
 
   Future<void> initialize() async {
     if (_initialized) return;
 
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!isSupportedPushPlatform(defaultTargetPlatform)) {
       _initialized = true;
       _isActive = false;
       return;
@@ -59,8 +70,16 @@ class PushNotificationService {
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
       const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const darwinInit = DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      );
       await _localNotifications.initialize(
-        settings: const InitializationSettings(android: androidInit),
+        settings: const InitializationSettings(
+          android: androidInit,
+          iOS: darwinInit,
+        ),
         onDidReceiveNotificationResponse: (response) {
           final payload = PushPayload.fromJsonString(response.payload);
           if (payload != null) {
@@ -102,6 +121,8 @@ class PushNotificationService {
         }
       }
 
+      final platform =
+          defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
       _tokenSync = FcmTokenSync(
         // FCM HTTP v1 `message.token` expects the FCM registration token
         // rather than the Firebase Installation ID from `register()`.
@@ -113,13 +134,14 @@ class PushNotificationService {
         deleteToken: () => FirebaseMessaging.instance.deleteToken(),
         registerToken: (token) => supabase.rpc(
           'register_fcm_token',
-          params: {'p_token': token, 'p_platform': 'android'},
+          params: {'p_token': token, 'p_platform': platform},
         ),
         unregisterToken: (token) => supabase.rpc(
           'unregister_fcm_token',
           params: {'p_token': token},
         ),
-        isSignedIn: () => supabase.auth.currentSession != null,
+        isSignedIn: () =>
+            supabase.auth.currentSession != null && _hasAuthorizedPermission,
       );
       _tokenSync!.listenTokenRefresh();
 
@@ -130,7 +152,9 @@ class PushNotificationService {
         await _onSignedInSession();
       }
     } catch (err) {
-      debugPrint('PushNotificationService disabled: $err');
+      if (kDebugMode) {
+        debugPrint('PushNotificationService disabled: $err');
+      }
       _isActive = false;
     } finally {
       _initialized = true;
@@ -146,8 +170,11 @@ class PushNotificationService {
   }
 
   Future<void> _onSignedInSession() async {
-    await _requestPermissionOnce();
-    await _tokenSync?.syncCurrentToken();
+    final authorized = await _requestAndCheckPermission();
+    _hasAuthorizedPermission = authorized;
+    if (authorized) {
+      await _tokenSync?.syncCurrentToken();
+    }
 
     final pending = _pendingPayload;
     if (pending != null) {
@@ -156,19 +183,25 @@ class PushNotificationService {
     }
   }
 
-  Future<void> _requestPermissionOnce() async {
+  Future<bool> _requestAndCheckPermission() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final asked = prefs.getBool(_permissionAskedKey) ?? false;
-      if (asked) return;
-      await prefs.setBool(_permissionAskedKey, true);
-      await FirebaseMessaging.instance.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
+      final NotificationSettings settings;
+      if (!asked) {
+        await prefs.setBool(_permissionAskedKey, true);
+        settings = await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+      } else {
+        settings = await FirebaseMessaging.instance.getNotificationSettings();
+      }
+      return isNotificationPermissionAuthorized(settings.authorizationStatus);
     } catch (_) {
       // Permission failure should never disrupt login flow
+      return false;
     }
   }
 
@@ -192,6 +225,11 @@ class PushNotificationService {
           importance: Importance.high,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
         ),
       ),
       payload: payload.toJsonString(),

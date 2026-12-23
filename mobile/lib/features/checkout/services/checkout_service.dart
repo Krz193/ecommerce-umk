@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:mobile/core/config/supabase_provider.dart';
+import 'package:mobile/core/utils/error_formatter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class CheckoutService {
@@ -22,15 +26,20 @@ class CheckoutService {
       payload['voucher_code'] = voucherCode.trim().toUpperCase();
     }
 
-    final response = await _supabase.functions.invoke(
-      'checkout',
-      body: payload,
-    );
+    try {
+      final response = await _supabase.functions
+          .invoke('checkout', body: payload)
+          .timeout(const Duration(seconds: 15));
 
-    if (response.status != 200) {
-      throw response.data;
+      if (response.status != 200) {
+        throw response.data;
+      }
+
+      return Map<String, dynamic>.from(response.data as Map);
+    } on TimeoutException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
+    } on SocketException catch (error) {
+      throw Exception(formatUserFriendlyError(error));
     }
-
-    return Map<String, dynamic>.from(response.data as Map);
   }
 }

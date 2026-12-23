@@ -1,3 +1,6 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -7,9 +10,38 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+}
+
+val storeFilePath = keystoreProperties.getProperty("storeFile")?.trim().orEmpty()
+val storePasswordProp = keystoreProperties.getProperty("storePassword")?.trim().orEmpty()
+val keyAliasProp = keystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
+val keyPasswordProp = keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
+val resolvedKeystoreFile = if (storeFilePath.isNotEmpty()) file(storeFilePath) else null
+
+val hasReleaseKeystore =
+    keystorePropertiesFile.exists() &&
+        storeFilePath.isNotEmpty() &&
+        storePasswordProp.isNotEmpty() &&
+        keyAliasProp.isNotEmpty() &&
+        keyPasswordProp.isNotEmpty() &&
+        resolvedKeystoreFile?.exists() == true
+
+val isReleaseTaskRequested = gradle.startParameter.taskNames.any {
+    it.contains("Release", ignoreCase = true)
+}
+if (isReleaseTaskRequested && !hasReleaseKeystore) {
+    throw GradleException(
+        "Release build (*Release) membutuhkan mobile/android/key.properties dan release keystore (.jks). Salin dari mobile/android/key.properties.example."
+    )
+}
+
 android {
     namespace = "com.ecommerceumk.app"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, 35)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -28,16 +60,33 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = maxOf(flutter.targetSdkVersion, 35)
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = keyAliasProp
+                keyPassword = keyPasswordProp
+                storeFile = resolvedKeystoreFile
+                storePassword = storePasswordProp
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }

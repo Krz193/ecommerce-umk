@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import 'package:mobile/features/payment/providers/payment_provider.dart';
 import 'package:mobile/features/cart/providers/cart_provider.dart';
 import 'package:mobile/features/product/providers/product_provider.dart';
 import 'package:mobile/features/order/providers/order_detail_provider.dart';
+import 'package:mobile/features/order/providers/order_status_provider.dart';
 import 'package:mobile/features/order/providers/orders_provider.dart';
 
 import 'package:go_router/go_router.dart';
@@ -37,6 +39,9 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   Timer? countdownTimer;
   Timer? paymentPollingTimer;
   bool _isCheckingStatus = false;
+  bool _isManualRetrying = false;
+  bool _isCancellingOrder = false;
+  int _consecutivePollErrors = 0;
 
   late String transactionStatus;
 
@@ -160,7 +165,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     );
   }
 
-  Future<void> checkPaymentStatus() async {
+  Future<void> checkPaymentStatus({bool manual = false}) async {
     if (_isCheckingStatus ||
         transactionStatus == 'expired' ||
         transactionStatus == 'paid' ||
@@ -174,6 +179,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     }
 
     _isCheckingStatus = true;
+    if (manual && mounted) {
+      setState(() {
+        _isManualRetrying = true;
+      });
+    }
     try {
       final paymentService = ref.read(paymentServiceProvider);
 
@@ -182,12 +192,20 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
           .timeout(const Duration(seconds: 10));
 
       final status = result['payment_status']?.toString();
-      if (status == null || status.isEmpty) return;
-
       if (!mounted) return;
+
+      if (status == null || status.isEmpty) {
+        if (_consecutivePollErrors != 0) {
+          setState(() {
+            _consecutivePollErrors = 0;
+          });
+        }
+        return;
+      }
 
       setState(() {
         transactionStatus = status;
+        _consecutivePollErrors = 0;
       });
 
       if (status == 'paid' || status == 'expired' || status == 'failed') {
@@ -210,9 +228,92 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
         }
       }
     } catch (error) {
-      debugPrint(error.toString());
+      if (kDebugMode) {
+        debugPrint(error.toString());
+      }
+      if (mounted) {
+        setState(() {
+          _consecutivePollErrors += 1;
+        });
+      }
     } finally {
       _isCheckingStatus = false;
+      if (manual && mounted) {
+        setState(() {
+          _isManualRetrying = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _confirmAndCancelPendingOrder() async {
+    if (_isCancellingOrder || transactionStatus != 'pending') return;
+
+    final orderId = widget.order['id']?.toString();
+    if (orderId == null || orderId.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Batalkan Pesanan?'),
+        content: const Text(
+          'Tagihan Virtual Account akan dibatalkan dan stok produk akan dilepas kembali. Anda bisa membuat pesanan baru setelah ini.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Tidak'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text(
+              'Ya, Batalkan',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isCancellingOrder = true;
+    });
+
+    try {
+      await ref
+          .read(orderStatusServiceProvider)
+          .cancelPendingOrder(orderId: orderId);
+
+      countdownTimer?.cancel();
+      paymentPollingTimer?.cancel();
+
+      ref.invalidate(ordersProvider);
+      ref.invalidate(orderDetailProvider(orderId));
+      ref.invalidate(cartProvider);
+      ref.invalidate(productsProvider);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pesanan berhasil dibatalkan.')),
+      );
+      context.go('/cart');
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCancellingOrder = false;
+        });
+      }
     }
   }
 
@@ -229,7 +330,9 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     });
 
     paymentPollingTimer = Timer.periodic(const Duration(seconds: 5), (context) {
-      debugPrint('checking payment status');
+      if (kDebugMode) {
+        debugPrint('checking payment status');
+      }
 
       checkPaymentStatus();
     });
@@ -311,6 +414,60 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
               ),
 
               const SizedBox(height: 24),
+
+              if (transactionStatus == 'pending' &&
+                  _consecutivePollErrors >= 2) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.amber.shade300),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.wifi_off_rounded,
+                        size: 18,
+                        color: Colors.amber.shade900,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Koneksi terganggu. Status pembayaran belum dapat diperbarui otomatis.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.amber.shade900,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: _isManualRetrying
+                            ? null
+                            : () => checkPaymentStatus(manual: true),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          _isManualRetrying ? 'Memeriksa...' : 'Coba Lagi',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
 
               transactionStatus == 'paid'
                   ? Container(
@@ -512,15 +669,41 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
                           SizedBox(
                             width: double.infinity,
                             child: OutlinedButton(
-                              onPressed: () {
-                                final orderId = widget.order['id']?.toString();
-                                if (orderId != null && orderId.isNotEmpty) {
-                                  context.go('/orders/$orderId');
-                                } else {
-                                  context.go('/orders');
-                                }
-                              },
+                              onPressed: _isCancellingOrder
+                                  ? null
+                                  : () {
+                                      final orderId = widget.order['id']?.toString();
+                                      if (orderId != null && orderId.isNotEmpty) {
+                                        context.go('/orders/$orderId');
+                                      } else {
+                                        context.go('/orders');
+                                      }
+                                    },
                               child: const Text('Lihat Detail Pesanan'),
+                            ),
+                          ),
+
+                          const SizedBox(height: 10),
+
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.red,
+                                side: const BorderSide(color: Colors.red),
+                              ),
+                              onPressed: _isCancellingOrder
+                                  ? null
+                                  : _confirmAndCancelPendingOrder,
+                              child: _isCancellingOrder
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text('Batalkan Pesanan'),
                             ),
                           ),
                         ],

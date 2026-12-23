@@ -16,6 +16,9 @@ class StoreContentModel {
   final int commentsCount;
   final int sharesCount;
   final int inquiriesCount;
+  final DateTime? lastSyncedAt;
+  final String syncStatus;
+  final String? syncError;
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? storeName;
@@ -45,6 +48,9 @@ class StoreContentModel {
     this.commentsCount = 0,
     this.sharesCount = 0,
     this.inquiriesCount = 0,
+    this.lastSyncedAt,
+    this.syncStatus = 'pending',
+    this.syncError,
     required this.createdAt,
     required this.updatedAt,
     this.storeName,
@@ -85,6 +91,11 @@ class StoreContentModel {
       commentsCount: (map['comments_count'] as num?)?.toInt() ?? 0,
       sharesCount: (map['shares_count'] as num?)?.toInt() ?? 0,
       inquiriesCount: (map['inquiries_count'] as num?)?.toInt() ?? 0,
+      lastSyncedAt: map['last_synced_at'] != null
+          ? DateTime.tryParse(map['last_synced_at'].toString())
+          : null,
+      syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      syncError: map['sync_error'] as String?,
       createdAt: map['created_at'] != null
           ? DateTime.parse(map['created_at'])
           : DateTime.now(),
@@ -162,6 +173,21 @@ class StoreContentModel {
         return 'Marketplace';
       default:
         return 'Platform Eksternal';
+    }
+  }
+
+  String get syncStatusLabel {
+    switch (syncStatus) {
+      case 'synced':
+        return 'Tersinkron';
+      case 'unsupported':
+        return 'Tidak Didukung';
+      case 'failed':
+      case 'error':
+        return 'Gagal';
+      case 'pending':
+      default:
+        return 'Menunggu API';
     }
   }
 }

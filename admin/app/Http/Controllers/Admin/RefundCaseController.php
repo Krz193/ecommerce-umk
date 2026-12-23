@@ -6,9 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminAuditLog;
 use App\Models\AdminRefundCase;
 use App\Services\AdminAuditLogger;
-use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -204,34 +205,56 @@ class RefundCaseController extends Controller
             'status' => ['required', 'in:requested,open,reviewing,resolved,rejected'],
             'admin_notes' => ['nullable', 'string', 'max:4000'],
             'reason' => ['required', 'string', 'min:3', 'max:2000'],
+            'restore_stock' => ['sometimes', 'boolean'],
         ]);
 
         [$source, $id] = $this->parseCaseKey($refundCase);
         $resolved = in_array($validated['status'], ['resolved', 'rejected'], true);
+        $restoreStock = $validated['status'] === 'resolved' && $request->boolean('restore_stock');
+        $marketplaceDb = DB::connection('marketplace');
 
         if ($source === 'marketplace') {
             if (! Str::isUuid($id)) {
                 abort(404);
             }
 
-            $case = DB::connection('marketplace')->table('refunds')->where('id', $id)->firstOrFail();
+            $case = $marketplaceDb->table('refunds')->where('id', $id)->firstOrFail();
             $previousStatus = $case->status;
 
-            DB::connection('marketplace')->table('refunds')->where('id', $id)->update([
-                'status' => $validated['status'],
-                'admin_notes' => $validated['admin_notes'] ?? null,
-                'resolved_at' => $resolved ? now() : null,
-            ]);
+            $marketplaceDb->transaction(function () use ($marketplaceDb, $id, $case, $validated, $resolved, $previousStatus, $restoreStock): void {
+                $marketplaceDb->table('refunds')->where('id', $id)->update([
+                    'status' => $validated['status'],
+                    'admin_notes' => $validated['admin_notes'] ?? null,
+                    'resolved_at' => $resolved ? now() : null,
+                ]);
+
+                if ($validated['status'] === 'resolved' && $previousStatus !== 'resolved') {
+                    $this->applyOrderRefundSettlement($marketplaceDb, $case->order_id, $restoreStock);
+                }
+            });
         } else {
-            $case = AdminRefundCase::query()->where('id', $id)->firstOrFail();
-            $previousStatus = $case->status;
+            [$case, $previousStatus] = DB::transaction(function () use ($id, $marketplaceDb, $validated, $resolved, $restoreStock, $request): array {
+                $case = AdminRefundCase::query()
+                    ->where('id', $id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $previousStatus = $case->status;
 
-            $case->update([
-                'status' => $validated['status'],
-                'admin_notes' => $validated['admin_notes'] ?? null,
-                'resolved_by' => $resolved ? $request->user()->id : null,
-                'resolved_at' => $resolved ? now() : null,
-            ]);
+                $case->update([
+                    'status' => $validated['status'],
+                    'admin_notes' => $validated['admin_notes'] ?? null,
+                    'resolved_by' => $resolved ? $request->user()->id : null,
+                    'resolved_at' => $resolved ? now() : null,
+                ]);
+
+                if ($validated['status'] === 'resolved' && $previousStatus !== 'resolved') {
+                    $marketplaceDb->transaction(function () use ($marketplaceDb, $case, $restoreStock): void {
+                        $this->applyOrderRefundSettlement($marketplaceDb, $case->order_id, $restoreStock);
+                    });
+                }
+
+                return [$case, $previousStatus];
+            });
         }
 
         $auditLogger->log($request, 'refund_case.update', 'order', $case->order_id, $validated['reason'], [
@@ -239,9 +262,69 @@ class RefundCaseController extends Controller
             'source' => $source,
             'previous_status' => $previousStatus,
             'next_status' => $validated['status'],
+            'restore_stock' => $restoreStock,
         ]);
 
         return back()->with('success', 'Refund case updated.');
+    }
+
+    private function applyOrderRefundSettlement(ConnectionInterface $marketplaceDb, string $orderId, bool $restoreStock): void
+    {
+        $order = $marketplaceDb->table('orders')
+            ->where('id', $orderId)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $order) {
+            return;
+        }
+
+        $updatedRows = 0;
+
+        if ($order->status !== 'cancelled') {
+            // Clear stock_reserved in the same UPDATE so trg_notify_order_lifecycle's
+            // rollback_order_stock() does not restore stock unconditionally on cancel.
+            $updatedRows = $marketplaceDb->table('orders')
+                ->where('id', $orderId)
+                ->where('status', '!=', 'cancelled')
+                ->update([
+                    'status' => 'cancelled',
+                    'cancelled_at' => now(),
+                    'payment_status' => 'refunded',
+                    'stock_reserved' => false,
+                    'updated_at' => now(),
+                ]);
+        }
+
+        $marketplaceDb->table('payments')
+            ->where('order_id', $orderId)
+            ->where('status', 'paid')
+            ->update([
+                'status' => 'refunded',
+            ]);
+
+        if ($updatedRows === 0 || ! $restoreStock) {
+            return;
+        }
+
+        $items = $marketplaceDb->table('order_items')
+            ->select(['product_id', 'quantity'])
+            ->where('order_id', $orderId)
+            ->whereNotNull('product_id')
+            ->get();
+
+        foreach ($items as $item) {
+            $qty = (int) $item->quantity;
+            if ($qty <= 0) {
+                continue;
+            }
+
+            $marketplaceDb->table('products')
+                ->where('id', $item->product_id)
+                ->increment('stock', $qty, [
+                    'updated_at' => now(),
+                ]);
+        }
     }
 
     /**
