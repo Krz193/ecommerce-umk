@@ -127,6 +127,18 @@ Future<String?> _resolveUserRole(String userId, {bool forceRefresh = false}) asy
   }
 }
 
+@visibleForTesting
+String? normalizeDonationDeepLink(Uri uri) {
+  final hasStoreId = uri.queryParameters['storeId']?.trim().isNotEmpty == true;
+  if (hasStoreId && (uri.path == '/donate' || uri.path == '/pay')) {
+    return Uri(
+      path: '/donations/pay',
+      queryParameters: uri.queryParameters,
+    ).toString();
+  }
+  return null;
+}
+
 final appRouter = GoRouter(
   initialLocation: '/login',
 
@@ -155,6 +167,11 @@ final appRouter = GoRouter(
 
     if (isLoggedIn && isAuthRoute) {
       return '/home';
+    }
+
+    final normalizedDonation = normalizeDonationDeepLink(state.uri);
+    if (isLoggedIn && normalizedDonation != null) {
+      return normalizedDonation;
     }
 
     final requiresRoleCheck =

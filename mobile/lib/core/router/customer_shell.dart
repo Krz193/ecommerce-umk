@@ -31,26 +31,34 @@ class CustomerShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentIndex = selectedIndex(context);
 
-    return Scaffold(
-      body: child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: currentIndex,
-        onDestinationSelected: (index) {
-          final tab = tabs[index];
+    return PopScope(
+      canPop: currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && currentIndex != 0) {
+          context.go('/home');
+        }
+      },
+      child: Scaffold(
+        body: child,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: currentIndex,
+          onDestinationSelected: (index) {
+            final tab = tabs[index];
 
-          if (index == currentIndex) {
-            return;
-          }
+            if (index == currentIndex) {
+              return;
+            }
 
-          context.go(tab.path);
-        },
-        destinations: tabs.map((tab) {
-          return NavigationDestination(
-            icon: Icon(tab.icon),
-            selectedIcon: Icon(tab.activeIcon),
-            label: tab.label,
-          );
-        }).toList(),
+            context.go(tab.path);
+          },
+          destinations: tabs.map((tab) {
+            return NavigationDestination(
+              icon: Icon(tab.icon),
+              selectedIcon: Icon(tab.activeIcon),
+              label: tab.label,
+            );
+          }).toList(),
+        ),
       ),
     );
   }

@@ -90,11 +90,16 @@ const List<DonationPaymentChannelOption> donationPaymentChannels = [
   ),
 ];
 
+const String _donationWebBaseUrl = String.fromEnvironment(
+  'DONATION_WEB_BASE_URL',
+);
+
 String buildDonationPageLink({
   required String storeId,
   String? storeName,
   String? contentId,
   String? contentTitle,
+  String? webBaseUrl,
 }) {
   final params = <String, String>{
     'storeId': storeId.trim(),
@@ -102,6 +107,26 @@ String buildDonationPageLink({
   if (contentId != null && contentId.trim().isNotEmpty) {
     params['contentId'] = contentId.trim();
   }
+
+  final rawBase = (webBaseUrl ?? _donationWebBaseUrl).trim();
+  if (rawBase.isNotEmpty) {
+    final baseUri = Uri.tryParse(rawBase);
+    if (baseUri != null &&
+        (baseUri.scheme == 'http' || baseUri.scheme == 'https') &&
+        baseUri.host.isNotEmpty) {
+      final basePath = baseUri.path.endsWith('/')
+          ? baseUri.path.substring(0, baseUri.path.length - 1)
+          : baseUri.path;
+      return baseUri
+          .replace(
+            path: '$basePath/donate',
+            queryParameters: params,
+            fragment: null,
+          )
+          .toString();
+    }
+  }
+
   return Uri(
     scheme: 'umk',
     host: 'donations',
@@ -144,14 +169,17 @@ String? extractInternalDonationRoute(String? rawTextOrUrl) {
   if (rawTextOrUrl == null || rawTextOrUrl.trim().isEmpty) return null;
 
   final match = RegExp(
-    r'(?:umk://donations/pay(?:\?[^\s]+)?|/donations/pay(?:\?[^\s]+)?)',
+    r'(?:https?://[^\s]+/donate(?:\?[^\s]+)?(?=$|[\s.,;:!?\)\]])|umk://donations/pay(?:\?[^\s]+)?|/donations/pay(?:\?[^\s]+)?)',
     caseSensitive: false,
   ).firstMatch(rawTextOrUrl);
 
   if (match == null) return null;
 
-  var matched = match.group(0)!.replaceAll(RegExp(r'[.,;:!?\)\]]+$'), '');
-  if (matched.toLowerCase().startsWith('umk://')) {
+  final matched = match.group(0)!.replaceAll(RegExp(r'[.,;:!?\)\]]+$'), '');
+  final lower = matched.toLowerCase();
+  if (lower.startsWith('umk://') ||
+      lower.startsWith('http://') ||
+      lower.startsWith('https://')) {
     final uri = Uri.tryParse(matched);
     if (uri == null) return null;
     final query = uri.hasQuery ? '?${uri.query}' : '';

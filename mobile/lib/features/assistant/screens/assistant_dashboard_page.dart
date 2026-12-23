@@ -303,16 +303,6 @@ class AssistantDashboardPage extends ConsumerWidget {
                       ),
                       _buildMenuCard(
                         context,
-                        title: 'CRUD Engagement',
-                        subtitle: 'Reach, Likes & Aktivitas',
-                        icon: Icons.insights_outlined,
-                        color: AppColors.primary,
-                        onTap: () => context.push(
-                          '/assistant/logs${activeStore != null ? '?storeId=${activeStore.storeId}' : ''}',
-                        ),
-                      ),
-                      _buildMenuCard(
-                        context,
                         title: 'Rekomendasi Produk',
                         subtitle: 'Pilihan Produk Unggulan',
                         icon: Icons.auto_awesome_outlined,
