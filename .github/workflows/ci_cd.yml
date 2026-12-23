@@ -11,6 +11,10 @@ on:
       - dev
       - main
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/dev' }}
+
 jobs:
 
   # =========================================================
@@ -67,6 +71,10 @@ jobs:
       # Run static analysis
       - name: Analyze code
         run: flutter analyze
+
+      # Run unit and widget tests
+      - name: Run tests
+        run: flutter test
 
   # =========================================================
   # Build Debug APK
