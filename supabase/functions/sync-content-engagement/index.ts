@@ -183,7 +183,7 @@ async function syncYouTube(externalUrl: string): Promise<ConnectorResult> {
   if (!apiKey) {
     return {
       sync_status: "pending",
-      sync_error: "YOUTUBE_API_KEY belum dikonfigurasi",
+      sync_error: "Sinkronisasi otomatis YouTube belum diaktifkan oleh admin.",
       metrics: {},
       update_last_synced_at: false,
     };
@@ -193,7 +193,7 @@ async function syncYouTube(externalUrl: string): Promise<ConnectorResult> {
   if (!videoId) {
     return {
       sync_status: "failed",
-      sync_error: "URL video YouTube tidak valid",
+      sync_error: "Link video YouTube tidak valid. Pastikan link lengkap dan benar.",
       metrics: {},
       update_last_synced_at: false,
     };
@@ -214,9 +214,21 @@ async function syncYouTube(externalUrl: string): Promise<ConnectorResult> {
       console.error(
         `[sync-content-engagement] YouTube API HTTP ${response.status} for videoId=${videoId}`,
       );
+      let friendlyError =
+        "Layanan sinkronisasi YouTube sedang mengalami gangguan. Coba lagi nanti.";
+      if (response.status === 403) {
+        friendlyError =
+          "Kuota sinkronisasi YouTube harian telah habis. Coba lagi besok.";
+      } else if (response.status === 400 || response.status === 401) {
+        friendlyError =
+          "Konfigurasi sinkronisasi YouTube perlu diperiksa oleh admin.";
+      } else if (response.status === 429) {
+        friendlyError =
+          "Terlalu banyak permintaan sinkronisasi. Coba lagi beberapa saat lagi.";
+      }
       return {
         sync_status: "failed",
-        sync_error: "Gagal mengambil metrik dari YouTube API",
+        sync_error: friendlyError,
         metrics: {},
         update_last_synced_at: false,
       };
@@ -229,7 +241,8 @@ async function syncYouTube(externalUrl: string): Promise<ConnectorResult> {
     if (!stats || typeof stats !== "object") {
       return {
         sync_status: "failed",
-        sync_error: "Video YouTube tidak ditemukan atau statistik tidak tersedia",
+        sync_error:
+          "Video YouTube bersifat privat, dihapus, atau tidak ditemukan.",
         metrics: {},
         update_last_synced_at: false,
       };
@@ -247,7 +260,8 @@ async function syncYouTube(externalUrl: string): Promise<ConnectorResult> {
     if (Object.keys(metrics).length === 0) {
       return {
         sync_status: "failed",
-        sync_error: "Statistik video YouTube tidak lengkap",
+        sync_error:
+          "Video YouTube bersifat privat, dihapus, atau tidak ditemukan.",
         metrics: {},
         update_last_synced_at: false,
       };
@@ -268,8 +282,8 @@ async function syncYouTube(externalUrl: string): Promise<ConnectorResult> {
     return {
       sync_status: "failed",
       sync_error: isTimeout
-        ? "Permintaan ke YouTube API melebihi batas waktu"
-        : "Terjadi kesalahan saat menghubungi YouTube API",
+        ? "Sinkronisasi YouTube membutuhkan waktu terlalu lama. Silakan coba lagi."
+        : "Tidak dapat terhubung ke layanan sinkronisasi YouTube. Coba lagi nanti.",
       metrics: {},
       update_last_synced_at: false,
     };
@@ -307,10 +321,22 @@ function extractApifyMetrics(
   return metrics;
 }
 
+function formatPlatformLabel(platform: ApifyPlatform): string {
+  switch (platform) {
+    case "instagram":
+      return "Instagram";
+    case "tiktok":
+      return "TikTok";
+    case "facebook":
+      return "Facebook";
+  }
+}
+
 async function syncApifyPlatform(
   platform: ApifyPlatform,
   externalUrl: string,
 ): Promise<ConnectorResult> {
+  const label = formatPlatformLabel(platform);
   const config = APIFY_PLATFORMS[platform];
   const token = Deno.env.get("APIFY_API_TOKEN")?.trim() ?? "";
   const actorId = Deno.env.get(config.actorEnvKey)?.trim() ?? "";
@@ -318,7 +344,7 @@ async function syncApifyPlatform(
   if (!token || !actorId) {
     return {
       sync_status: "pending",
-      sync_error: `API auto-pull ${platform} belum dikonfigurasi`,
+      sync_error: `Sinkronisasi otomatis ${label} belum diaktifkan oleh admin.`,
       metrics: {},
       update_last_synced_at: false,
     };
@@ -328,7 +354,7 @@ async function syncApifyPlatform(
   if (!parsedUrl) {
     return {
       sync_status: "failed",
-      sync_error: `URL konten ${platform} tidak valid`,
+      sync_error: `Link konten ${label} tidak valid. Pastikan link lengkap dan benar.`,
       metrics: {},
       update_last_synced_at: false,
     };
@@ -349,9 +375,21 @@ async function syncApifyPlatform(
       console.error(
         `[sync-content-engagement] Apify HTTP ${response.status} for platform=${platform}`,
       );
+      let friendlyError =
+        `Layanan sinkronisasi ${label} sedang mengalami gangguan. Coba lagi nanti.`;
+      if (response.status === 402) {
+        friendlyError =
+          "Kuota sinkronisasi otomatis bulan ini telah habis. Silakan hubungi admin.";
+      } else if (response.status === 429) {
+        friendlyError =
+          "Terlalu banyak permintaan sinkronisasi. Coba lagi beberapa saat lagi.";
+      } else if (response.status === 401 || response.status === 403) {
+        friendlyError =
+          `Konfigurasi sinkronisasi ${label} perlu diperiksa oleh admin.`;
+      }
       return {
         sync_status: "failed",
-        sync_error: `Gagal mengambil metrik ${platform} dari penyedia auto-pull`,
+        sync_error: friendlyError,
         metrics: {},
         update_last_synced_at: false,
       };
@@ -359,20 +397,32 @@ async function syncApifyPlatform(
 
     const items = await response.json();
     const firstItem = Array.isArray(items) && items.length > 0 ? items[0] : null;
+    const postUnavailableError =
+      "Postingan bersifat privat, dihapus, atau tidak ditemukan. Pastikan link dapat diakses publik.";
     if (!firstItem || typeof firstItem !== "object") {
       return {
         sync_status: "failed",
-        sync_error: `Data metrik ${platform} tidak ditemukan`,
+        sync_error: postUnavailableError,
         metrics: {},
         update_last_synced_at: false,
       };
     }
 
-    const metrics = extractApifyMetrics(firstItem as Record<string, unknown>);
+    const itemRecord = firstItem as Record<string, unknown>;
+    if ("error" in itemRecord || "errorDescription" in itemRecord) {
+      return {
+        sync_status: "failed",
+        sync_error: postUnavailableError,
+        metrics: {},
+        update_last_synced_at: false,
+      };
+    }
+
+    const metrics = extractApifyMetrics(itemRecord);
     if (Object.keys(metrics).length === 0) {
       return {
         sync_status: "failed",
-        sync_error: `Respons metrik ${platform} tidak lengkap`,
+        sync_error: postUnavailableError,
         metrics: {},
         update_last_synced_at: false,
       };
@@ -393,8 +443,8 @@ async function syncApifyPlatform(
     return {
       sync_status: "failed",
       sync_error: isTimeout
-        ? `Permintaan auto-pull ${platform} melebihi batas waktu`
-        : `Terjadi kesalahan saat menghubungi layanan auto-pull ${platform}`,
+        ? `Sinkronisasi ${label} membutuhkan waktu terlalu lama. Silakan coba lagi.`
+        : `Tidak dapat terhubung ke layanan sinkronisasi ${label}. Coba lagi nanti.`,
       metrics: {},
       update_last_synced_at: false,
     };
@@ -415,14 +465,14 @@ async function runConnector(content: StoreContentRow): Promise<ConnectorResult> 
     case "marketplace":
       return {
         sync_status: "unsupported",
-        sync_error: "Platform tidak menyediakan API metrik publik",
+        sync_error: "Platform ini tidak mendukung penarikan statistik otomatis.",
         metrics: {},
         update_last_synced_at: true,
       };
     default:
       return {
         sync_status: "unsupported",
-        sync_error: "Platform tidak menyediakan API metrik publik",
+        sync_error: "Platform ini tidak mendukung penarikan statistik otomatis.",
         metrics: {},
         update_last_synced_at: true,
       };
