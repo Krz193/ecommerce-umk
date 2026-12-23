@@ -486,3 +486,8 @@ entrypoint = "./functions/biteship-order/index.ts"
 enabled = true
 verify_jwt = true
 entrypoint = "./functions/delete-account/index.ts"
+
+[functions.sync-content-engagement]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/sync-content-engagement/index.ts"
