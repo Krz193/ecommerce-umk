@@ -19,6 +19,7 @@ use App\Http\Controllers\PublicDonationLinkController;
 
 Route::redirect('/', '/login')->name('home');
 Route::get('/donate', [PublicDonationLinkController::class, 'show'])->name('public.donate');
+Route::get('/.well-known/assetlinks.json', [PublicDonationLinkController::class, 'assetLinks'])->name('public.assetlinks');
 
 
 Route::middleware(['auth', 'admin'])->group(function () {

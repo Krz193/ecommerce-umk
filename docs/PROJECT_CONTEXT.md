@@ -119,7 +119,7 @@ Aturan:
 * Refund/pembatalan: buyer/seller membuat request di `refunds`; admin menangani `refund-cases` (status, catatan, audit).
 * Voucher toko: `store_vouchers`, validasi/apply via RPC `validate_and_apply_voucher`.
 * Flash sale: `sale_events`, `sale_event_items`, kuota via `reserve_flash_sale_quota`.
-* Donasi: alur checkout sendiri (`donations`, `donation-checkout`), dikelola admin.
+* Donasi: alur checkout sendiri (`donations`, `donation-checkout`), dikelola admin. Link publik donasi berupa magic link HTTPS `/donate?storeId=...` (dikonfigurasi via `DONATION_WEB_BASE_URL` di mobile) yang pada Android otomatis memicu intent `umk://donations/pay` dengan `S.browser_fallback_url` ke `?fallback=1` bila aplikasi belum terpasang, serta endpoint `/.well-known/assetlinks.json` (dari `ANDROID_APP_PACKAGE` dan `ANDROID_APP_SHA256_CERT_FINGERPRINTS` di admin).
 * Training: `trainings`, `training_participants`, dikelola admin.
 * Konten & promosi: `store_contents` (banner, promo, storytelling, sosial, edukasi), terikat opsional ke produk; dikelola seller/assistant/admin.
 * Rekomendasi produk: `product_recommendations` + RPC `apply_auto_store_recommendations`.

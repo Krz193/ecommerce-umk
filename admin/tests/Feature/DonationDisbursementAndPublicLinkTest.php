@@ -304,11 +304,63 @@ test('public donate landing page renders store details and deep links without au
     $response->assertSee('Bandung, Jawa Barat');
     $response->assertSee('Kisah Perjalanan Dapur Ibu Ani');
     $response->assertSee('Buka di Aplikasi UMK');
+    $expectedFallbackUrl = url('/donate').'?'.http_build_query([
+        'storeId' => $storeId,
+        'contentId' => $contentId,
+        'fallback' => '1',
+    ]);
+    $expectedIntentUrl = "intent://donations/pay?storeId={$storeId}&contentId={$contentId}#Intent;scheme=umk;package=com.ecommerceumk.app;S.browser_fallback_url=".rawurlencode($expectedFallbackUrl).';end';
+
     $response->assertSee("umk://donations/pay?storeId={$storeId}&amp;contentId={$contentId}", false);
-    $response->assertSee("intent://donations/pay?storeId={$storeId}&amp;contentId={$contentId}#Intent;scheme=umk;package=com.ecommerceumk.app;end", false);
+    $response->assertSee(e($expectedIntentUrl), false);
+    $response->assertSee('setTimeout', false);
+    $response->assertDontSee('Aplikasi UMK belum terpasang di perangkat ini.');
     $response->assertDontSee('081299998888');
     $response->assertDontSee('Jl. Rahasia No. 1');
     $response->assertDontSee($ownerId);
+});
+
+test('public donate fallback query shows banner and skips auto-redirect', function () {
+    setupDonationMarketplaceTables();
+
+    $storeId = (string) Str::uuid();
+
+    $response = $this->get("/donate?storeId={$storeId}&fallback=1");
+
+    $response->assertOk();
+    $response->assertSee('Aplikasi UMK belum terpasang di perangkat ini.');
+    $response->assertSee('var isFallback = true;', false);
+    $response->assertSee('if (!isFallback)', false);
+});
+
+test('assetlinks endpoint returns empty list when fingerprints unset and valid JSON when configured', function () {
+    config([
+        'services.android_app.package' => 'com.ecommerceumk.app',
+        'services.android_app.sha256_fingerprints' => [],
+    ]);
+
+    $this->get('/.well-known/assetlinks.json')
+        ->assertOk()
+        ->assertExactJson([]);
+
+    config([
+        'services.android_app.sha256_fingerprints' => [
+            'AA:BB:CC:DD:EE:FF',
+        ],
+    ]);
+
+    $this->get('/.well-known/assetlinks.json')
+        ->assertOk()
+        ->assertExactJson([
+            [
+                'relation' => ['delegate_permission/common.handle_all_urls'],
+                'target' => [
+                    'namespace' => 'android_app',
+                    'package_name' => 'com.ecommerceumk.app',
+                    'sha256_cert_fingerprints' => ['AA:BB:CC:DD:EE:FF'],
+                ],
+            ],
+        ]);
 });
 
 test('public donate landing page handles missing and invalid uuid params gracefully', function () {

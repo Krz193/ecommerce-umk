@@ -144,6 +144,17 @@
             line-height: 1.5;
             color: var(--muted);
         }
+        .fallback-banner {
+            margin-top: 16px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: #fffbeb;
+            border: 1px solid #fcd34d;
+            color: #92400e;
+            font-size: 12px;
+            line-height: 1.5;
+            text-align: left;
+        }
     </style>
 </head>
 <body>
@@ -188,6 +199,12 @@
             </div>
         @endif
 
+        @if (! empty($isFallback))
+            <div class="fallback-banner">
+                Aplikasi UMK belum terpasang di perangkat ini. Pasang aplikasi UMK terlebih dahulu, lalu tekan tombol di bawah.
+            </div>
+        @endif
+
         <a id="open-app-btn" class="cta" href="{{ $appSchemeUrl }}">
             Buka di Aplikasi UMK
         </a>
@@ -204,10 +221,18 @@
     <script>
         (function () {
             var btn = document.getElementById('open-app-btn');
-            if (!btn) return;
+            var intentUrl = @json($androidIntentUrl);
+            var isFallback = @json((bool) ($isFallback ?? false));
             var isAndroid = /Android/i.test(navigator.userAgent || '');
             if (isAndroid) {
-                btn.setAttribute('href', @json($androidIntentUrl));
+                if (btn) {
+                    btn.setAttribute('href', intentUrl);
+                }
+                if (!isFallback) {
+                    setTimeout(function () {
+                        window.location.replace(intentUrl);
+                    }, 150);
+                }
             }
         })();
     </script>
