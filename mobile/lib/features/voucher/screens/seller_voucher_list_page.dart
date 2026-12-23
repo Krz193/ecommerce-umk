@@ -336,761 +336,28 @@ class _SellerVoucherListPageState extends ConsumerState<SellerVoucherListPage> {
     final storeId = _getEffectiveStoreId();
     if (storeId == null) return;
 
-    final isEditing = existingVoucher != null;
-    final isLocked = isEditing && existingVoucher.usedCount > 0;
-
-    final codeCtrl = TextEditingController(text: existingVoucher?.code ?? '');
-    final titleCtrl = TextEditingController(text: existingVoucher?.title ?? '');
-    final valueCtrl = TextEditingController(
-      text: existingVoucher == null
-          ? ''
-          : (existingVoucher.discountValue % 1 == 0
-                ? existingVoucher.discountValue.toStringAsFixed(0)
-                : existingVoucher.discountValue.toString()),
-    );
-    final maxDiscountCtrl = TextEditingController(
-      text: existingVoucher?.maxDiscount == null
-          ? ''
-          : (existingVoucher!.maxDiscount! % 1 == 0
-                ? existingVoucher.maxDiscount!.toStringAsFixed(0)
-                : existingVoucher.maxDiscount!.toString()),
-    );
-    final minPurchaseCtrl = TextEditingController(
-      text: existingVoucher == null
-          ? '0'
-          : existingVoucher.minPurchase.toStringAsFixed(0),
-    );
-    final usageLimitCtrl = TextEditingController(
-      text: existingVoucher?.usageLimit?.toString() ?? '',
-    );
-
-    String selectedScope = existingVoucher?.scope ?? 'order';
-    List<String> selectedProductIds = List<String>.from(
-      existingVoucher?.applicableProductIds ?? const [],
-    );
-    String selectedType = existingVoucher?.discountType ?? 'nominal';
-    bool isSingleUse = existingVoucher == null
-        ? true
-        : existingVoucher.usageLimit == 1;
-    bool hasStartDate = existingVoucher?.startDate != null;
-    DateTime startDate = existingVoucher?.startDate ?? DateTime.now();
-    bool hasExpiry = existingVoucher == null
-        ? true
-        : existingVoucher.endDate != null;
-    DateTime expiryDate =
-        existingVoucher?.endDate ??
-        DateTime.now().add(const Duration(days: 7));
-    bool isActive = existingVoucher?.isActive ?? true;
-
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return AlertDialog(
-              title: Text(
-                isEditing
-                    ? 'Edit Voucher ${existingVoucher.code}'
-                    : 'Buat Voucher & Harga Khusus',
-              ),
-              content: SizedBox(
-                width: MediaQuery.of(context).size.width * 0.9,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (isLocked) ...[
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.amber.shade50,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.amber.shade300),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.lock_outline,
-                                size: 18,
-                                color: Colors.amber.shade900,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Voucher sudah terpakai ${existingVoucher.usedCount}x. Lingkup, kode, tipe, nilai diskon, maks. diskon, min. belanja, dan tanggal mulai dikunci.',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.amber.shade900,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // 1. DROPDOWN PALING ATAS: LINGKUP VOUCHER
-                      const Text(
-                        'Lingkup Voucher *',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      const SizedBox(height: 6),
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: selectedScope,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'order',
-                            child: Text(
-                              'Per Order (Seluruh Belanja Toko)',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          DropdownMenuItem(
-                            value: 'product',
-                            child: Text(
-                              'Per Produk Spesifik (Pilihan)',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                        onChanged: isLocked
-                            ? null
-                            : (val) {
-                                if (val != null) {
-                                  setModalState(() {
-                                    selectedScope = val;
-                                    if (selectedScope == 'order' &&
-                                        selectedType == 'fixed_price') {
-                                      selectedType = 'nominal';
-                                    }
-                                  });
-                                }
-                              },
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        selectedScope == 'order'
-                            ? 'Voucher berlaku untuk total subtotal belanja toko (semua item).'
-                            : 'Voucher HANYA memotong produk-produk tertentu yang Anda pilih.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // 1.5 SELECTOR MULTIPLE PRODUK SPESIFIK (JIKA SCOPE == 'product')
-                      if (selectedScope == 'product') ...[
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Pilih Produk yang Berlaku *',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${selectedProductIds.length} dipilih',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        if (_storeProducts.isEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.orange.shade50,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              _productsErrorMessage ??
-                                  'Toko belum memiliki produk aktif. Tambah produk terlebih dahulu.',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Colors.orange,
-                              ),
-                            ),
-                          )
-                        else
-                          Container(
-                            constraints: const BoxConstraints(maxHeight: 160),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: Colors.grey.shade300),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: ListView.separated(
-                              shrinkWrap: true,
-                              itemCount: _storeProducts.length,
-                              separatorBuilder: (_, _) => const Divider(height: 1),
-                              itemBuilder: (c, idx) {
-                                final p = _storeProducts[idx];
-                                final isChecked = selectedProductIds.contains(p.id);
-                                return CheckboxListTile(
-                                  dense: true,
-                                  value: isChecked,
-                                  title: Text(p.name, style: const TextStyle(fontSize: 13)),
-                                  subtitle: Text(
-                                    CurrencyFormatter.format(p.price),
-                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                                  ),
-                                  onChanged: (val) {
-                                    setModalState(() {
-                                      if (val == true) {
-                                        selectedProductIds.add(p.id);
-                                      } else {
-                                        selectedProductIds.remove(p.id);
-                                      }
-                                    });
-                                  },
-                                );
-                              },
-                            ),
-                          ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Jika buyer membeli beberapa barang di keranjang, hanya produk yang dicentang yang dipotong. Barang lain tetap harga normal.',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-
-                      // 2. KODE VOUCHER
-                      TextField(
-                        controller: codeCtrl,
-                        enabled: !isLocked,
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: const InputDecoration(
-                          labelText: 'Kode Voucher *',
-                          hintText: 'Contoh: TEMAN-BUDI',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.tag),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Kode voucher yang dimasukkan oleh pembeli saat checkout.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // 3. CATATAN / JUDUL
-                      TextField(
-                        controller: titleCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Catatan / Keterangan *',
-                          hintText: 'Contoh: Diskon Pelanggan Baru / Promo Spesial',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Keterangan voucher untuk catatan pembukuan toko Anda.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // 4. TIPE POTONGAN
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: selectedType,
-                        decoration: const InputDecoration(
-                          labelText: 'Tipe Potongan *',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: 'nominal',
-                            child: Text(
-                              'Potongan Nominal (Rp)',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const DropdownMenuItem(
-                            value: 'percentage',
-                            child: Text(
-                              'Potongan Persen (%)',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (selectedScope == 'product')
-                            const DropdownMenuItem(
-                              value: 'fixed_price',
-                              child: Text(
-                                'Harga Khusus Baru (Set Harga Baru)',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: isLocked
-                            ? null
-                            : (val) {
-                                if (val != null) {
-                                  setModalState(() => selectedType = val);
-                                }
-                              },
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        selectedType == 'nominal'
-                            ? 'Memotong nominal rupiah langsung dari harga produk atau order.'
-                            : selectedType == 'percentage'
-                                ? 'Memotong persentase diskon dari harga.'
-                                : 'Mengubah harga produk target langsung menjadi harga baru yang ditentukan.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // 5. NILAI POTONGAN
-                      TextField(
-                        controller: valueCtrl,
-                        enabled: !isLocked,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: InputDecoration(
-                          labelText: selectedType == 'nominal'
-                              ? 'Nominal Potongan (Rp) *'
-                              : selectedType == 'percentage'
-                                  ? 'Persentase Diskon (%) *'
-                                  : 'Target Harga Baru Per Produk (Rp) *',
-                          hintText: selectedType == 'percentage' ? '15' : '50000',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                          prefixIcon: Icon(
-                            selectedType == 'percentage'
-                                ? Icons.percent
-                                : Icons.monetization_on_outlined,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        selectedType == 'fixed_price'
-                            ? 'Misal harga asli produk Rp 200.000, Anda set Rp 120.000, maka pembeli bayar Rp 120.000.'
-                            : 'Masukkan angka tanpa titik atau tanda persen.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // 5.5 MAKSIMAL DISKON (OPSIONAL UNTUK PERSEN)
-                      if (selectedType == 'percentage') ...[
-                        TextField(
-                          controller: maxDiscountCtrl,
-                          enabled: !isLocked,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Maksimal Diskon (Rp, Opsional)',
-                            hintText: 'Kosongkan jika tanpa batas',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // 6. MINIMAL BELANJA
-                      TextField(
-                        controller: minPurchaseCtrl,
-                        enabled: !isLocked,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Minimal Belanja (Rp)',
-                          hintText: '0 (tanpa syarat)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Isi 0 jika tidak ada syarat minimal total belanja toko.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // 7. KUOTA PEMAKAIAN
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'Sekali Pakai Saja (1x)',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          'Voucher langsung tidak berlaku setelah digunakan satu kali.',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                        ),
-                        value: isSingleUse,
-                        onChanged: (isLocked && existingVoucher.usedCount > 1)
-                            ? null
-                            : (val) {
-                                setModalState(() {
-                                  isSingleUse = val;
-                                  if (val) {
-                                    usageLimitCtrl.text = '1';
-                                  } else if (usageLimitCtrl.text.trim() == '1') {
-                                    usageLimitCtrl.text = '';
-                                  }
-                                });
-                              },
-                      ),
-                      if (!isSingleUse) ...[
-                        TextField(
-                          controller: usageLimitCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Batas Kuota (Opsional)',
-                            hintText: isLocked
-                                ? 'Minimal ${existingVoucher.usedCount}'
-                                : 'Kosongkan jika tak terbatas',
-                            border: const OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-
-                      // 7.5 TANGGAL MULAI (OPSIONAL)
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'Atur Tanggal Mulai',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          hasStartDate
-                              ? 'Mulai berlaku: ${_formatDate(startDate)}'
-                              : 'Langsung berlaku saat disimpan.',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                        ),
-                        value: hasStartDate,
-                        onChanged: isLocked
-                            ? null
-                            : (val) {
-                                setModalState(() => hasStartDate = val);
-                              },
-                      ),
-                      if (hasStartDate && !isLocked)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            icon: const Icon(Icons.event, size: 16),
-                            label: const Text(
-                              'Pilih Tanggal Mulai',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: ctx,
-                                initialDate: startDate,
-                                firstDate: DateTime(2024),
-                                lastDate: DateTime.now().add(
-                                  const Duration(days: 365),
-                                ),
-                              );
-                              if (picked != null) {
-                                setModalState(() {
-                                  startDate = DateTime(
-                                    picked.year,
-                                    picked.month,
-                                    picked.day,
-                                    0,
-                                    0,
-                                    0,
-                                  );
-                                });
-                              }
-                            },
-                          ),
-                        ),
-
-                      // 8. SWITCH BATAS TANGGAL
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'Batasi Waktu Berlaku',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          hasExpiry
-                              ? 'Kedaluwarsa pada: ${_formatDate(expiryDate)}'
-                              : 'Voucher berlaku selamanya tanpa batas waktu kadaluwarsa.',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                        ),
-                        value: hasExpiry,
-                        onChanged: (val) {
-                          setModalState(() => hasExpiry = val);
-                        },
-                      ),
-                      if (hasExpiry)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            icon: const Icon(Icons.calendar_today, size: 16),
-                            label: const Text(
-                              'Atur Tanggal Kedaluwarsa',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                            onPressed: () async {
-                              final now = DateTime.now();
-                              final firstDate = expiryDate.isBefore(now)
-                                  ? expiryDate
-                                  : now;
-                              final picked = await showDatePicker(
-                                context: ctx,
-                                initialDate: expiryDate,
-                                firstDate: firstDate,
-                                lastDate: now.add(const Duration(days: 365)),
-                              );
-                              if (picked != null) {
-                                setModalState(() {
-                                  expiryDate = DateTime(
-                                    picked.year,
-                                    picked.month,
-                                    picked.day,
-                                    23,
-                                    59,
-                                    59,
-                                  );
-                                });
-                              }
-                            },
-                          ),
-                        ),
-
-                      if (isEditing)
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text(
-                            'Status Voucher Aktif',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                          ),
-                          value: isActive,
-                          onChanged: (val) {
-                            setModalState(() => isActive = val);
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
-                  child: const Text('Batal'),
-                ),
-                ElevatedButton(
-                  onPressed: () async {
-                    final code = codeCtrl.text.trim().toUpperCase();
-                    final title = titleCtrl.text.trim();
-                    final val = double.tryParse(valueCtrl.text.trim());
-                    final rawMaxD = maxDiscountCtrl.text.trim();
-                    final maxD = rawMaxD.isEmpty
-                        ? null
-                        : double.tryParse(rawMaxD);
-                    final rawMinP = minPurchaseCtrl.text.trim();
-                    final minP = rawMinP.isEmpty ? 0.0 : double.tryParse(rawMinP);
-                    final rawLimit = usageLimitCtrl.text.trim();
-                    final int? parsedLimit;
-                    if (isSingleUse) {
-                      parsedLimit = 1;
-                    } else if (rawLimit.isEmpty) {
-                      parsedLimit = null;
-                    } else {
-                      final temp = int.tryParse(rawLimit);
-                      if (temp == null || temp <= 0) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Batas kuota harus berupa angka lebih dari 0'),
-                          ),
-                        );
-                        return;
-                      }
-                      parsedLimit = temp;
-                    }
-
-                    if (title.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Catatan / keterangan voucher wajib diisi'),
-                        ),
-                      );
-                      return;
-                    }
-
-                    if (!isLocked) {
-                      if (code.isEmpty || val == null || val <= 0) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Lengkapi kode, catatan, dan nilai diskon lebih dari 0'),
-                          ),
-                        );
-                        return;
-                      }
-
-                      if (selectedType == 'percentage' && val > 100) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Persentase diskon tidak boleh melebihi 100%'),
-                          ),
-                        );
-                        return;
-                      }
-
-                      if (selectedType == 'percentage' &&
-                          rawMaxD.isNotEmpty &&
-                          (maxD == null || maxD <= 0)) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Maksimal diskon harus lebih dari 0'),
-                          ),
-                        );
-                        return;
-                      }
-
-                      if (minP == null || minP < 0) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Minimal belanja tidak boleh bernilai negatif'),
-                          ),
-                        );
-                        return;
-                      }
-                    }
-
-                    if (selectedScope == 'product' && selectedProductIds.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Pilih minimal 1 produk spesifik untuk voucher per produk'),
-                        ),
-                      );
-                      return;
-                    }
-
-                    if (isEditing &&
-                        parsedLimit != null &&
-                        parsedLimit < existingVoucher.usedCount) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Batas kuota tidak boleh kurang dari jumlah terpakai (${existingVoucher.usedCount}).',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
-
-                    Navigator.pop(dialogCtx);
-                    try {
-                      final service = ref.read(voucherServiceProvider);
-                      if (isEditing) {
-                        await service.updateVoucher(
-                          voucherId: existingVoucher.id,
-                          storeId: storeId,
-                          usedCount: existingVoucher.usedCount,
-                          code: isLocked ? null : code,
-                          title: title,
-                          scope: isLocked ? null : selectedScope,
-                          applicableProductIds: selectedScope == 'product'
-                              ? selectedProductIds
-                              : const [],
-                          discountType: isLocked ? null : selectedType,
-                          discountValue: isLocked ? null : val,
-                          maxDiscount: isLocked
-                              ? null
-                              : (selectedType == 'percentage' ? maxD : null),
-                          minPurchase: isLocked ? null : minP,
-                          startDate: isLocked
-                              ? null
-                              : (hasStartDate ? startDate : null),
-                          endDate: hasExpiry ? expiryDate : null,
-                          usageLimit: parsedLimit,
-                          isActive: isActive,
-                        );
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Voucher ${existingVoucher.code} berhasil diperbarui!',
-                            ),
-                            backgroundColor: Colors.green.shade700,
-                          ),
-                        );
-                      } else {
-                        final newVoucher = StoreVoucherModel(
-                          id: '',
-                          storeId: storeId,
-                          code: code,
-                          title: title,
-                          scope: selectedScope,
-                          applicableProductIds: selectedScope == 'product'
-                              ? selectedProductIds
-                              : [],
-                          discountType: selectedType,
-                          discountValue: val!,
-                          maxDiscount: selectedType == 'percentage' ? maxD : null,
-                          minPurchase: minP!,
-                          startDate: hasStartDate ? startDate : null,
-                          usageLimit: parsedLimit,
-                          endDate: hasExpiry ? expiryDate : null,
-                          isActive: true,
-                        );
-                        await service.createVoucher(newVoucher);
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Voucher $code berhasil dibuat! Berikan ke pembeli kenalan.',
-                            ),
-                            backgroundColor: Colors.green.shade700,
-                          ),
-                        );
-                      }
-                      _fetchVouchersAndProducts();
-                    } catch (e) {
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            isEditing
-                                ? 'Gagal memperbarui voucher: $e'
-                                : 'Gagal membuat voucher: $e',
-                          ),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                    }
-                  },
-                  child: Text(isEditing ? 'Simpan Perubahan' : 'Simpan Voucher'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    ).whenComplete(() {
-      codeCtrl.dispose();
-      titleCtrl.dispose();
-      valueCtrl.dispose();
-      maxDiscountCtrl.dispose();
-      minPurchaseCtrl.dispose();
-      usageLimitCtrl.dispose();
-    });
+      builder: (_) => _VoucherFormDialog(
+        storeId: storeId,
+        existingVoucher: existingVoucher,
+        storeProducts: _storeProducts,
+        productsErrorMessage: _productsErrorMessage,
+        formatDate: _formatDate,
+        onCompleted: (message, {bool isError = false, bool refresh = false}) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(message),
+              backgroundColor: isError ? Colors.red : Colors.green.shade700,
+            ),
+          );
+          if (refresh) {
+            _fetchVouchersAndProducts();
+          }
+        },
+      ),
+    );
   }
 
   Future<void> _toggleVoucher(StoreVoucherModel voucher) async {
@@ -1435,6 +702,774 @@ class _SellerVoucherListPageState extends ConsumerState<SellerVoucherListPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _VoucherFormDialog extends ConsumerStatefulWidget {
+  final String storeId;
+  final StoreVoucherModel? existingVoucher;
+  final List<ProductModel> storeProducts;
+  final String? productsErrorMessage;
+  final String Function(DateTime) formatDate;
+  final void Function(String message, {bool isError, bool refresh}) onCompleted;
+
+  const _VoucherFormDialog({
+    required this.storeId,
+    required this.existingVoucher,
+    required this.storeProducts,
+    required this.productsErrorMessage,
+    required this.formatDate,
+    required this.onCompleted,
+  });
+
+  @override
+  ConsumerState<_VoucherFormDialog> createState() => _VoucherFormDialogState();
+}
+
+class _VoucherFormDialogState extends ConsumerState<_VoucherFormDialog> {
+  late final TextEditingController _codeCtrl;
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _valueCtrl;
+  late final TextEditingController _maxDiscountCtrl;
+  late final TextEditingController _minPurchaseCtrl;
+  late final TextEditingController _usageLimitCtrl;
+
+  late String _selectedScope;
+  late List<String> _selectedProductIds;
+  late String _selectedType;
+  late bool _isSingleUse;
+  late bool _hasStartDate;
+  late DateTime _startDate;
+  late bool _hasExpiry;
+  late DateTime _expiryDate;
+  late bool _isActive;
+
+  bool get _isEditing => widget.existingVoucher != null;
+  bool get _isLocked => _isEditing && widget.existingVoucher!.usedCount > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingVoucher;
+    _codeCtrl = TextEditingController(text: existing?.code ?? '');
+    _titleCtrl = TextEditingController(text: existing?.title ?? '');
+    _valueCtrl = TextEditingController(
+      text: existing == null
+          ? ''
+          : (existing.discountValue % 1 == 0
+                ? existing.discountValue.toStringAsFixed(0)
+                : existing.discountValue.toString()),
+    );
+    _maxDiscountCtrl = TextEditingController(
+      text: existing?.maxDiscount == null
+          ? ''
+          : (existing!.maxDiscount! % 1 == 0
+                ? existing.maxDiscount!.toStringAsFixed(0)
+                : existing.maxDiscount!.toString()),
+    );
+    _minPurchaseCtrl = TextEditingController(
+      text: existing == null ? '0' : existing.minPurchase.toStringAsFixed(0),
+    );
+    _usageLimitCtrl = TextEditingController(
+      text: existing?.usageLimit?.toString() ?? '',
+    );
+
+    _selectedScope = existing?.scope ?? 'order';
+    _selectedProductIds = List<String>.from(
+      existing?.applicableProductIds ?? const [],
+    );
+    _selectedType = existing?.discountType ?? 'nominal';
+    _isSingleUse = existing == null ? true : existing.usageLimit == 1;
+    _hasStartDate = existing?.startDate != null;
+    _startDate = existing?.startDate ?? DateTime.now();
+    _hasExpiry = existing == null ? true : existing.endDate != null;
+    _expiryDate =
+        existing?.endDate ?? DateTime.now().add(const Duration(days: 7));
+    _isActive = existing?.isActive ?? true;
+  }
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    _titleCtrl.dispose();
+    _valueCtrl.dispose();
+    _maxDiscountCtrl.dispose();
+    _minPurchaseCtrl.dispose();
+    _usageLimitCtrl.dispose();
+    super.dispose();
+  }
+
+  void _showValidationError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _submit() async {
+    final existingVoucher = widget.existingVoucher;
+    final code = _codeCtrl.text.trim().toUpperCase();
+    final title = _titleCtrl.text.trim();
+    final val = double.tryParse(_valueCtrl.text.trim());
+    final rawMaxD = _maxDiscountCtrl.text.trim();
+    final maxD = rawMaxD.isEmpty ? null : double.tryParse(rawMaxD);
+    final rawMinP = _minPurchaseCtrl.text.trim();
+    final minP = rawMinP.isEmpty ? 0.0 : double.tryParse(rawMinP);
+    final rawLimit = _usageLimitCtrl.text.trim();
+    final int? parsedLimit;
+
+    if (_isSingleUse) {
+      parsedLimit = 1;
+    } else if (rawLimit.isEmpty) {
+      parsedLimit = null;
+    } else {
+      final temp = int.tryParse(rawLimit);
+      if (temp == null || temp <= 0) {
+        _showValidationError('Batas kuota harus berupa angka lebih dari 0');
+        return;
+      }
+      parsedLimit = temp;
+    }
+
+    if (title.isEmpty) {
+      _showValidationError('Catatan / keterangan voucher wajib diisi');
+      return;
+    }
+
+    if (!_isLocked) {
+      if (code.isEmpty || val == null || val <= 0) {
+        _showValidationError(
+          'Lengkapi kode, catatan, dan nilai diskon lebih dari 0',
+        );
+        return;
+      }
+
+      if (_selectedType == 'percentage' && val > 100) {
+        _showValidationError('Persentase diskon tidak boleh melebihi 100%');
+        return;
+      }
+
+      if (_selectedType == 'percentage' &&
+          rawMaxD.isNotEmpty &&
+          (maxD == null || maxD <= 0)) {
+        _showValidationError('Maksimal diskon harus lebih dari 0');
+        return;
+      }
+
+      if (minP == null || minP < 0) {
+        _showValidationError('Minimal belanja tidak boleh bernilai negatif');
+        return;
+      }
+    }
+
+    if (_selectedScope == 'product' && _selectedProductIds.isEmpty) {
+      _showValidationError(
+        'Pilih minimal 1 produk spesifik untuk voucher per produk',
+      );
+      return;
+    }
+
+    if (_isEditing &&
+        parsedLimit != null &&
+        parsedLimit < existingVoucher!.usedCount) {
+      _showValidationError(
+        'Batas kuota tidak boleh kurang dari jumlah terpakai (${existingVoucher.usedCount}).',
+      );
+      return;
+    }
+
+    final service = ref.read(voucherServiceProvider);
+    final isEditing = _isEditing;
+    final isLocked = _isLocked;
+    final storeId = widget.storeId;
+    final onCompleted = widget.onCompleted;
+    final scope = _selectedScope;
+    final productIds = List<String>.from(_selectedProductIds);
+    final discountType = _selectedType;
+    final hasStartDate = _hasStartDate;
+    final startDate = _startDate;
+    final hasExpiry = _hasExpiry;
+    final expiryDate = _expiryDate;
+    final isActive = _isActive;
+
+    Navigator.pop(context);
+
+    try {
+      if (isEditing) {
+        await service.updateVoucher(
+          voucherId: existingVoucher!.id,
+          storeId: storeId,
+          usedCount: existingVoucher.usedCount,
+          code: isLocked ? null : code,
+          title: title,
+          scope: isLocked ? null : scope,
+          applicableProductIds: scope == 'product' ? productIds : const [],
+          discountType: isLocked ? null : discountType,
+          discountValue: isLocked ? null : val,
+          maxDiscount: isLocked
+              ? null
+              : (discountType == 'percentage' ? maxD : null),
+          minPurchase: isLocked ? null : minP,
+          startDate: isLocked ? null : (hasStartDate ? startDate : null),
+          endDate: hasExpiry ? expiryDate : null,
+          usageLimit: parsedLimit,
+          isActive: isActive,
+        );
+        onCompleted(
+          'Voucher ${existingVoucher.code} berhasil diperbarui!',
+          refresh: true,
+        );
+      } else {
+        final newVoucher = StoreVoucherModel(
+          id: '',
+          storeId: storeId,
+          code: code,
+          title: title,
+          scope: scope,
+          applicableProductIds: scope == 'product' ? productIds : [],
+          discountType: discountType,
+          discountValue: val!,
+          maxDiscount: discountType == 'percentage' ? maxD : null,
+          minPurchase: minP!,
+          startDate: hasStartDate ? startDate : null,
+          usageLimit: parsedLimit,
+          endDate: hasExpiry ? expiryDate : null,
+          isActive: true,
+        );
+        await service.createVoucher(newVoucher);
+        onCompleted(
+          'Voucher $code berhasil dibuat! Berikan ke pembeli kenalan.',
+          refresh: true,
+        );
+      }
+    } catch (e) {
+      onCompleted(
+        isEditing
+            ? 'Gagal memperbarui voucher: $e'
+            : 'Gagal membuat voucher: $e',
+        isError: true,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final existingVoucher = widget.existingVoucher;
+    final isEditing = _isEditing;
+    final isLocked = _isLocked;
+
+    return AlertDialog(
+      title: Text(
+        isEditing
+            ? 'Edit Voucher ${existingVoucher!.code}'
+            : 'Buat Voucher & Harga Khusus',
+      ),
+      content: SizedBox(
+        width: MediaQuery.of(context).size.width * 0.9,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (isLocked) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.amber.shade300),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.lock_outline,
+                        size: 18,
+                        color: Colors.amber.shade900,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Voucher sudah terpakai ${existingVoucher!.usedCount}x. Lingkup, kode, tipe, nilai diskon, maks. diskon, min. belanja, dan tanggal mulai dikunci.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.amber.shade900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // 1. DROPDOWN PALING ATAS: LINGKUP VOUCHER
+              const Text(
+                'Lingkup Voucher *',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _selectedScope,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'order',
+                    child: Text(
+                      'Per Order (Seluruh Belanja Toko)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: 'product',
+                    child: Text(
+                      'Per Produk Spesifik (Pilihan)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+                onChanged: isLocked
+                    ? null
+                    : (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedScope = val;
+                            if (_selectedScope == 'order' &&
+                                _selectedType == 'fixed_price') {
+                              _selectedType = 'nominal';
+                            }
+                          });
+                        }
+                      },
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _selectedScope == 'order'
+                    ? 'Voucher berlaku untuk total subtotal belanja toko (semua item).'
+                    : 'Voucher HANYA memotong produk-produk tertentu yang Anda pilih.',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 14),
+
+              // 1.5 SELECTOR MULTIPLE PRODUK SPESIFIK (JIKA SCOPE == 'product')
+              if (_selectedScope == 'product') ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Pilih Produk yang Berlaku *',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${_selectedProductIds.length} dipilih',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                if (widget.storeProducts.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      widget.productsErrorMessage ??
+                          'Toko belum memiliki produk aktif. Tambah produk terlebih dahulu.',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.orange,
+                      ),
+                    ),
+                  )
+                else
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 160),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade300),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: widget.storeProducts.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (c, idx) {
+                        final p = widget.storeProducts[idx];
+                        final isChecked = _selectedProductIds.contains(p.id);
+                        return CheckboxListTile(
+                          dense: true,
+                          value: isChecked,
+                          title: Text(p.name, style: const TextStyle(fontSize: 13)),
+                          subtitle: Text(
+                            CurrencyFormatter.format(p.price),
+                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                          ),
+                          onChanged: (val) {
+                            setState(() {
+                              if (val == true) {
+                                _selectedProductIds.add(p.id);
+                              } else {
+                                _selectedProductIds.remove(p.id);
+                              }
+                            });
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                Text(
+                  'Jika buyer membeli beberapa barang di keranjang, hanya produk yang dicentang yang dipotong. Barang lain tetap harga normal.',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                ),
+                const SizedBox(height: 14),
+              ],
+
+              // 2. KODE VOUCHER
+              TextField(
+                controller: _codeCtrl,
+                enabled: !isLocked,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Kode Voucher *',
+                  hintText: 'Contoh: TEMAN-BUDI',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.tag),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Kode voucher yang dimasukkan oleh pembeli saat checkout.',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 12),
+
+              // 3. CATATAN / JUDUL
+              TextField(
+                controller: _titleCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Catatan / Keterangan *',
+                  hintText: 'Contoh: Diskon Pelanggan Baru / Promo Spesial',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Keterangan voucher untuk catatan pembukuan toko Anda.',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 12),
+
+              // 4. TIPE POTONGAN
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _selectedType,
+                decoration: const InputDecoration(
+                  labelText: 'Tipe Potongan *',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  const DropdownMenuItem(
+                    value: 'nominal',
+                    child: Text(
+                      'Potongan Nominal (Rp)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const DropdownMenuItem(
+                    value: 'percentage',
+                    child: Text(
+                      'Potongan Persen (%)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (_selectedScope == 'product')
+                    const DropdownMenuItem(
+                      value: 'fixed_price',
+                      child: Text(
+                        'Harga Khusus Baru (Set Harga Baru)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: isLocked
+                    ? null
+                    : (val) {
+                        if (val != null) {
+                          setState(() => _selectedType = val);
+                        }
+                      },
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _selectedType == 'nominal'
+                    ? 'Memotong nominal rupiah langsung dari harga produk atau order.'
+                    : _selectedType == 'percentage'
+                        ? 'Memotong persentase diskon dari harga.'
+                        : 'Mengubah harga produk target langsung menjadi harga baru yang ditentukan.',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 12),
+
+              // 5. NILAI POTONGAN
+              TextField(
+                controller: _valueCtrl,
+                enabled: !isLocked,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: _selectedType == 'nominal'
+                      ? 'Nominal Potongan (Rp) *'
+                      : _selectedType == 'percentage'
+                          ? 'Persentase Diskon (%) *'
+                          : 'Target Harga Baru Per Produk (Rp) *',
+                  hintText: _selectedType == 'percentage' ? '15' : '50000',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  prefixIcon: Icon(
+                    _selectedType == 'percentage'
+                        ? Icons.percent
+                        : Icons.monetization_on_outlined,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _selectedType == 'fixed_price'
+                    ? 'Misal harga asli produk Rp 200.000, Anda set Rp 120.000, maka pembeli bayar Rp 120.000.'
+                    : 'Masukkan angka tanpa titik atau tanda persen.',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 12),
+
+              // 5.5 MAKSIMAL DISKON (OPSIONAL UNTUK PERSEN)
+              if (_selectedType == 'percentage') ...[
+                TextField(
+                  controller: _maxDiscountCtrl,
+                  enabled: !isLocked,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Maksimal Diskon (Rp, Opsional)',
+                    hintText: 'Kosongkan jika tanpa batas',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // 6. MINIMAL BELANJA
+              TextField(
+                controller: _minPurchaseCtrl,
+                enabled: !isLocked,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Minimal Belanja (Rp)',
+                  hintText: '0 (tanpa syarat)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Isi 0 jika tidak ada syarat minimal total belanja toko.',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 12),
+
+              // 7. KUOTA PEMAKAIAN
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Sekali Pakai Saja (1x)',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  'Voucher langsung tidak berlaku setelah digunakan satu kali.',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                ),
+                value: _isSingleUse,
+                onChanged: (isLocked && existingVoucher!.usedCount > 1)
+                    ? null
+                    : (val) {
+                        setState(() {
+                          _isSingleUse = val;
+                          if (val) {
+                            _usageLimitCtrl.text = '1';
+                          } else if (_usageLimitCtrl.text.trim() == '1') {
+                            _usageLimitCtrl.text = '';
+                          }
+                        });
+                      },
+              ),
+              if (!_isSingleUse) ...[
+                TextField(
+                  controller: _usageLimitCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Batas Kuota (Opsional)',
+                    hintText: isLocked
+                        ? 'Minimal ${existingVoucher!.usedCount}'
+                        : 'Kosongkan jika tak terbatas',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+
+              // 7.5 TANGGAL MULAI (OPSIONAL)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Atur Tanggal Mulai',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  _hasStartDate
+                      ? 'Mulai berlaku: ${widget.formatDate(_startDate)}'
+                      : 'Langsung berlaku saat disimpan.',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                ),
+                value: _hasStartDate,
+                onChanged: isLocked
+                    ? null
+                    : (val) {
+                        setState(() => _hasStartDate = val);
+                      },
+              ),
+              if (_hasStartDate && !isLocked)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.event, size: 16),
+                    label: const Text(
+                      'Pilih Tanggal Mulai',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _startDate,
+                        firstDate: DateTime(2024),
+                        lastDate: DateTime.now().add(
+                          const Duration(days: 365),
+                        ),
+                      );
+                      if (picked != null && mounted) {
+                        setState(() {
+                          _startDate = DateTime(
+                            picked.year,
+                            picked.month,
+                            picked.day,
+                            0,
+                            0,
+                            0,
+                          );
+                        });
+                      }
+                    },
+                  ),
+                ),
+
+              // 8. SWITCH BATAS TANGGAL
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Batasi Waktu Berlaku',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  _hasExpiry
+                      ? 'Kedaluwarsa pada: ${widget.formatDate(_expiryDate)}'
+                      : 'Voucher berlaku selamanya tanpa batas waktu kadaluwarsa.',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                ),
+                value: _hasExpiry,
+                onChanged: (val) {
+                  setState(() => _hasExpiry = val);
+                },
+              ),
+              if (_hasExpiry)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.calendar_today, size: 16),
+                    label: const Text(
+                      'Atur Tanggal Kedaluwarsa',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    onPressed: () async {
+                      final now = DateTime.now();
+                      final firstDate = _expiryDate.isBefore(now)
+                          ? _expiryDate
+                          : now;
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _expiryDate,
+                        firstDate: firstDate,
+                        lastDate: now.add(const Duration(days: 365)),
+                      );
+                      if (picked != null && mounted) {
+                        setState(() {
+                          _expiryDate = DateTime(
+                            picked.year,
+                            picked.month,
+                            picked.day,
+                            23,
+                            59,
+                            59,
+                          );
+                        });
+                      }
+                    },
+                  ),
+                ),
+
+              if (isEditing)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Status Voucher Aktif',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  ),
+                  value: _isActive,
+                  onChanged: (val) {
+                    setState(() => _isActive = val);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          child: Text(isEditing ? 'Simpan Perubahan' : 'Simpan Voucher'),
+        ),
+      ],
     );
   }
 }

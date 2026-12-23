@@ -1,12 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/router/app_router.dart';
 import 'package:mobile/core/router/customer_shell.dart';
 import 'package:mobile/features/assistant/models/store_content_model.dart';
 import 'package:mobile/features/assistant/screens/store_content_form_page.dart';
+import 'package:mobile/features/donation/screens/donation_payment_page.dart';
 import 'package:mobile/features/donation/services/buyer_donation_service.dart';
 import 'package:mobile/features/voucher/services/voucher_service.dart';
+
+class _FakeBuyerDonationService extends BuyerDonationService {
+  @override
+  Future<String?> getCurrentUserFullName() async => 'Tester UMK';
+
+  @override
+  Future<Map<String, String?>> resolveStoreAndContentLabels({
+    required String storeId,
+    String? contentId,
+  }) async {
+    return {'storeName': 'Toko Uji', 'contentTitle': null};
+  }
+}
 
 void main() {
   group('Donation Deep Links & HTTPS URLs (#3)', () {
@@ -292,6 +307,185 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
+      expect(find.text('HOME_PAGE'), findsOneWidget);
+      expect(tester.widget<PopScope>(shellPopScopeFinder.first).canPop, isTrue);
+    });
+  });
+
+  group('Donation Auth Redirect & Back Fallback', () {
+    test('preserves donation deep link across login and consumes once', () {
+      clearPendingDeepLink();
+
+      // Logged out user arrives via deep link -> redirected to /login & stored
+      expect(
+        resolveDonationAuthRedirect(
+          isLoggedIn: false,
+          matchedLocation: '/donations/pay',
+          uri: Uri.parse('umk://donations/pay?storeId=store-99&contentId=cnt-1'),
+        ),
+        '/login',
+      );
+
+      // Visiting /login while still logged out keeps pending link intact
+      expect(
+        resolveDonationAuthRedirect(
+          isLoggedIn: false,
+          matchedLocation: '/login',
+          uri: Uri.parse('/login'),
+        ),
+        isNull,
+      );
+
+      // Once logged in on /login -> redirected to pending donation target
+      expect(
+        resolveDonationAuthRedirect(
+          isLoggedIn: true,
+          matchedLocation: '/login',
+          uri: Uri.parse('/login'),
+        ),
+        '/donations/pay?storeId=store-99&contentId=cnt-1',
+      );
+
+      // Next auth-route redirect falls back to /home
+      expect(
+        resolveDonationAuthRedirect(
+          isLoggedIn: true,
+          matchedLocation: '/login',
+          uri: Uri.parse('/login'),
+        ),
+        '/home',
+      );
+    });
+
+    test('normalizes https /donate link before storing across login', () {
+      clearPendingDeepLink();
+
+      expect(
+        resolveDonationAuthRedirect(
+          isLoggedIn: false,
+          matchedLocation: '/donate',
+          uri: Uri.parse('https://umk.example.com/donate?storeId=store-42'),
+        ),
+        '/login',
+      );
+      expect(
+        resolveDonationAuthRedirect(
+          isLoggedIn: true,
+          matchedLocation: '/login',
+          uri: Uri.parse('/login'),
+        ),
+        '/donations/pay?storeId=store-42',
+      );
+    });
+
+    testWidgets('DonationPaymentPage back navigates to /home when stack has single route', (tester) async {
+      final router = GoRouter(
+        initialLocation: '/donations/pay?storeId=store-1&storeName=Toko%20Uji',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (context, state) => const Text('HOME_FALLBACK'),
+          ),
+          GoRoute(
+            path: '/donations/pay',
+            builder: (context, state) => DonationPaymentPage(
+              storeId: state.uri.queryParameters['storeId'] ?? '',
+              storeName: state.uri.queryParameters['storeName'],
+            ),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            buyerDonationServiceProvider.overrideWithValue(
+              _FakeBuyerDonationService(),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Donasi ke UMK'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('HOME_FALLBACK'), findsOneWidget);
+    });
+
+    testWidgets('RouteBackFallbackScope redirects to fallback on root and pops normally when pushed', (tester) async {
+      final router = GoRouter(
+        initialLocation: '/orders/123',
+        routes: [
+          GoRoute(
+            path: '/orders',
+            builder: (context, state) => ElevatedButton(
+              onPressed: () => context.push('/orders/123'),
+              child: const Text('ORDERS_ROOT'),
+            ),
+          ),
+          GoRoute(
+            path: '/orders/:id',
+            builder: (context, state) => RouteBackFallbackScope(
+              fallbackLocation: '/orders',
+              child: const Text('ORDER_DETAIL'),
+            ),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      expect(find.text('ORDER_DETAIL'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('ORDERS_ROOT'), findsOneWidget);
+
+      await tester.tap(find.text('ORDERS_ROOT'));
+      await tester.pumpAndSettle();
+      expect(find.text('ORDER_DETAIL'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('ORDERS_ROOT'), findsOneWidget);
+    });
+
+    testWidgets('CustomerShell back on /feedback navigates to /home', (tester) async {
+      final router = GoRouter(
+        initialLocation: '/feedback',
+        routes: [
+          ShellRoute(
+            builder: (context, state, child) => CustomerShell(child: child),
+            routes: [
+              GoRoute(
+                path: '/home',
+                builder: (context, state) => const Text('HOME_PAGE'),
+              ),
+              GoRoute(
+                path: '/feedback',
+                builder: (context, state) => const Text('FEEDBACK_PAGE'),
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      expect(find.text('FEEDBACK_PAGE'), findsOneWidget);
+
+      final shellPopScopeFinder = find.descendant(
+        of: find.byType(CustomerShell),
+        matching: find.byWidgetPredicate((w) => w is PopScope),
+      );
+      expect(tester.widget<PopScope>(shellPopScopeFinder.first).canPop, isFalse);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(find.text('HOME_PAGE'), findsOneWidget);
       expect(tester.widget<PopScope>(shellPopScopeFinder.first).canPop, isTrue);
     });

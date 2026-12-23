@@ -29,14 +29,23 @@ class CustomerShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final location = GoRouterState.of(context).matchedLocation;
     final currentIndex = selectedIndex(context);
+    final isHome = location == '/home';
 
     return PopScope(
-      canPop: currentIndex == 0,
+      canPop: isHome,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && currentIndex != 0) {
-          context.go('/home');
+        if (didPop) return;
+        if (context.canPop()) {
+          context.pop();
+          return;
         }
+        if (location.startsWith('/account/')) {
+          context.go('/account');
+          return;
+        }
+        context.go('/home');
       },
       child: Scaffold(
         body: child,

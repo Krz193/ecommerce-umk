@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/config/supabase_provider.dart';
@@ -94,6 +95,16 @@ const String _donationWebBaseUrl = String.fromEnvironment(
   'DONATION_WEB_BASE_URL',
 );
 
+String _resolveDonationWebBaseUrl() {
+  if (_donationWebBaseUrl.trim().isNotEmpty) {
+    return _donationWebBaseUrl.trim();
+  }
+  if (dotenv.isInitialized) {
+    return (dotenv.env['DONATION_WEB_BASE_URL'] ?? '').trim();
+  }
+  return '';
+}
+
 String buildDonationPageLink({
   required String storeId,
   String? storeName,
@@ -108,7 +119,7 @@ String buildDonationPageLink({
     params['contentId'] = contentId.trim();
   }
 
-  final rawBase = (webBaseUrl ?? _donationWebBaseUrl).trim();
+  final rawBase = (webBaseUrl ?? _resolveDonationWebBaseUrl()).trim();
   if (rawBase.isNotEmpty) {
     final baseUri = Uri.tryParse(rawBase);
     if (baseUri != null &&

@@ -127,6 +127,57 @@ Future<String?> _resolveUserRole(String userId, {bool forceRefresh = false}) asy
   }
 }
 
+String? _pendingDeepLinkLocation;
+
+@visibleForTesting
+void clearPendingDeepLink() {
+  _pendingDeepLinkLocation = null;
+}
+
+@visibleForTesting
+String? resolveDonationAuthRedirect({
+  required bool isLoggedIn,
+  required String matchedLocation,
+  required Uri uri,
+}) {
+  final isAuthRoute = matchedLocation == '/login' || matchedLocation == '/register';
+  final normalizedDonation = normalizeDonationDeepLink(uri);
+  final donationTarget = normalizedDonation ??
+      (uri.path == '/donations/pay' &&
+              uri.queryParameters['storeId']?.trim().isNotEmpty == true
+          ? Uri(
+              path: '/donations/pay',
+              queryParameters: uri.queryParameters,
+            ).toString()
+          : null);
+
+  if (matchedLocation == '/') {
+    return isLoggedIn ? '/home' : '/login';
+  }
+
+  if (!isLoggedIn && !isAuthRoute) {
+    if (donationTarget != null) {
+      _pendingDeepLinkLocation = donationTarget;
+    }
+    return '/login';
+  }
+
+  if (isLoggedIn && isAuthRoute) {
+    final pendingTarget = _pendingDeepLinkLocation;
+    if (pendingTarget != null) {
+      _pendingDeepLinkLocation = null;
+      return pendingTarget;
+    }
+    return '/home';
+  }
+
+  if (isLoggedIn && normalizedDonation != null) {
+    return normalizedDonation;
+  }
+
+  return null;
+}
+
 @visibleForTesting
 String? normalizeDonationDeepLink(Uri uri) {
   final hasStoreId = uri.queryParameters['storeId']?.trim().isNotEmpty == true;
@@ -137,6 +188,32 @@ String? normalizeDonationDeepLink(Uri uri) {
     ).toString();
   }
   return null;
+}
+
+@visibleForTesting
+class RouteBackFallbackScope extends StatelessWidget {
+  final String fallbackLocation;
+  final Widget child;
+
+  const RouteBackFallbackScope({
+    super.key,
+    required this.fallbackLocation,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final canPop = context.canPop();
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          context.go(fallbackLocation);
+        }
+      },
+      child: child,
+    );
+  }
 }
 
 final appRouter = GoRouter(
@@ -155,23 +232,13 @@ final appRouter = GoRouter(
 
     final loc = state.matchedLocation;
 
-    final isAuthRoute = loc == '/login' || loc == '/register';
-
-    if (loc == '/') {
-      return isLoggedIn ? '/home' : '/login';
-    }
-
-    if (!isLoggedIn && !isAuthRoute) {
-      return '/login';
-    }
-
-    if (isLoggedIn && isAuthRoute) {
-      return '/home';
-    }
-
-    final normalizedDonation = normalizeDonationDeepLink(state.uri);
-    if (isLoggedIn && normalizedDonation != null) {
-      return normalizedDonation;
+    final donationRedirect = resolveDonationAuthRedirect(
+      isLoggedIn: isLoggedIn,
+      matchedLocation: loc,
+      uri: state.uri,
+    );
+    if (donationRedirect != null) {
+      return donationRedirect;
     }
 
     final requiresRoleCheck =
@@ -199,7 +266,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/register',
       builder: (context, state) {
-        return const RegisterPage();
+        return const RouteBackFallbackScope(
+          fallbackLocation: '/login',
+          child: RegisterPage(),
+        );
       },
     ),
 
@@ -249,7 +319,10 @@ final appRouter = GoRouter(
 
     GoRoute(
       path: '/donations',
-      builder: (context, state) => const BuyerDonationsPage(),
+      builder: (context, state) => const RouteBackFallbackScope(
+        fallbackLocation: '/home',
+        child: BuyerDonationsPage(),
+      ),
     ),
     GoRoute(
       path: '/donations/pay',
@@ -270,7 +343,13 @@ final appRouter = GoRouter(
       },
     ),
 
-    GoRoute(path: '/cart', builder: (context, state) => const CartPage()),
+    GoRoute(
+      path: '/cart',
+      builder: (context, state) => const RouteBackFallbackScope(
+        fallbackLocation: '/home',
+        child: CartPage(),
+      ),
+    ),
 
     GoRoute(
       path: '/products/:id',
@@ -344,14 +423,20 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/seller/onboarding',
       builder: (context, state) {
-        return const SellerOnboardingPage();
+        return const RouteBackFallbackScope(
+          fallbackLocation: '/account',
+          child: SellerOnboardingPage(),
+        );
       },
     ),
 
     GoRoute(
       path: '/seller/store',
       builder: (context, state) {
-        return const SellerStoreDashboardPage();
+        return const RouteBackFallbackScope(
+          fallbackLocation: '/account',
+          child: SellerStoreDashboardPage(),
+        );
       },
     ),
 
@@ -423,7 +508,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/seller/products',
       builder: (context, state) {
-        return const SellerProductsPage();
+        return const RouteBackFallbackScope(
+          fallbackLocation: '/seller/store',
+          child: SellerProductsPage(),
+        );
       },
     ),
 
@@ -468,7 +556,10 @@ final appRouter = GoRouter(
       path: '/orders/:id',
       builder: (context, state) {
         final orderId = state.pathParameters['id']!;
-        return OrderDetailPage(orderId: orderId);
+        return RouteBackFallbackScope(
+          fallbackLocation: '/orders',
+          child: OrderDetailPage(orderId: orderId),
+        );
       },
     ),
 

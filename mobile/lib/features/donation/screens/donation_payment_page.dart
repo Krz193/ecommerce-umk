@@ -433,25 +433,41 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _isEditingForm ? 'Donasi ke UMK' : 'Pembayaran Donasi',
+    final canPop = context.canPop();
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          context.go('/home');
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: canPop
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  tooltip: 'Kembali',
+                  onPressed: () => context.go('/home'),
+                ),
+          title: Text(
+            _isEditingForm ? 'Donasi ke UMK' : 'Pembayaran Donasi',
+          ),
+          actions: [
+            if (_effectiveStoreId.trim().isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.link_rounded),
+                tooltip: 'Salin Link Halaman Donasi',
+                onPressed: _copyShareLink,
+              ),
+          ],
         ),
-        actions: [
-          if (_effectiveStoreId.trim().isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.link_rounded),
-              tooltip: 'Salin Link Halaman Donasi',
-              onPressed: _copyShareLink,
-            ),
-        ],
+        body: _isLoadingInitial
+            ? const Center(child: CircularProgressIndicator())
+            : _isEditingForm || _activeDonation == null
+            ? _buildFormView()
+            : _buildPaymentView(_activeDonation!),
       ),
-      body: _isLoadingInitial
-          ? const Center(child: CircularProgressIndicator())
-          : _isEditingForm || _activeDonation == null
-          ? _buildFormView()
-          : _buildPaymentView(_activeDonation!),
     );
   }
 
