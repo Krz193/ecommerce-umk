@@ -15,8 +15,10 @@ use App\Http\Controllers\Admin\ProductRecommendationController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\StoreContentController;
 use App\Http\Controllers\Admin\SystemFeedbackController;
+use App\Http\Controllers\PublicDonationLinkController;
 
 Route::redirect('/', '/login')->name('home');
+Route::get('/donate', [PublicDonationLinkController::class, 'show'])->name('public.donate');
 
 
 Route::middleware(['auth', 'admin'])->group(function () {
@@ -113,6 +115,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
 
     // Donasi UMK (Excel A11 & A20)
     Route::get('donations', [App\Http\Controllers\Admin\DonationController::class, 'index'])->name('admin.donations.index');
+    Route::post('donations/stores/{store}/disbursements', [App\Http\Controllers\Admin\DonationController::class, 'storeDisbursement'])->whereUuid('store')->name('admin.donations.disbursements.store');
     Route::patch('donations/{donation}', [App\Http\Controllers\Admin\DonationController::class, 'update'])->whereUuid('donation')->name('admin.donations.update');
     Route::delete('donations/{donation}', [App\Http\Controllers\Admin\DonationController::class, 'destroy'])->whereUuid('donation')->name('admin.donations.destroy');
 
