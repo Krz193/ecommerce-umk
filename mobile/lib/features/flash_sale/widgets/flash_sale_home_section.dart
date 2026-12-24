@@ -29,24 +29,7 @@ class FlashSaleHomeSection extends ConsumerStatefulWidget {
 }
 
 class _FlashSaleHomeSectionState extends ConsumerState<FlashSaleHomeSection> {
-  Timer? _ticker;
   bool _showUpcoming = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() {});
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -76,67 +59,56 @@ class _FlashSaleHomeSectionState extends ConsumerState<FlashSaleHomeSection> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: showUpcomingTab
-                      ? [const Color(0xFFFFF8F5), const Color(0xFFFFEDE0)]
-                      : [const Color(0xFFFFF1E6), const Color(0xFFFFE2CC)],
+                      ? [const Color(0xFF1E293B), const Color(0xFF334155)]
+                      : [const Color(0xFFEA580C), const Color(0xFFFB923C)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.orange.shade200,
-                ),
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: (showUpcomingTab
+                            ? const Color(0xFF1E293B)
+                            : AppColors.primary)
+                        .withValues(alpha: 0.18),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.bolt_rounded,
-                        color: showUpcomingTab
-                            ? AppColors.primary
-                            : AppColors.primaryHover,
-                        size: 22,
+                        color: Colors.white,
+                        size: 20,
                       ),
                       const SizedBox(width: 4),
                       const Text(
                         'Flash Sale',
                         style: TextStyle(
-                          fontSize: 17,
+                          fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+                          color: Colors.white,
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: showUpcomingTab
-                              ? Colors.indigo.shade700
-                              : const Color(0xFFDC2626),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${showUpcomingTab ? 'Mulai dalam' : 'Berakhir'} ${formatCountdownDuration(primaryEvent.countdownRemaining)}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                      _FlashSaleCountdownPill(
+                        event: primaryEvent,
+                        isUpcoming: showUpcomingTab,
                       ),
                       const Spacer(),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       if (ongoingEvents.isNotEmpty)
                         _buildTabChip(
-                          label: 'Sedang Berlangsung (${ongoingEvents.length})',
+                          label: 'Aktif (${ongoingEvents.length})',
                           selected: !showUpcomingTab,
                           onTap: () => setState(() => _showUpcoming = false),
                         ),
@@ -150,7 +122,7 @@ class _FlashSaleHomeSectionState extends ConsumerState<FlashSaleHomeSection> {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   ...visibleEvents.map(
                     (event) => Padding(
                       padding: const EdgeInsets.only(bottom: 10),
@@ -165,6 +137,7 @@ class _FlashSaleHomeSectionState extends ConsumerState<FlashSaleHomeSection> {
                                   style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13,
+                                    color: Colors.white,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -176,16 +149,17 @@ class _FlashSaleHomeSectionState extends ConsumerState<FlashSaleHomeSection> {
                                     : (event.storeName ?? 'Promo Platform'),
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: Colors.grey.shade700,
+                                  color: Colors.white.withValues(alpha: 0.85),
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 8),
                           SizedBox(
-                            height: 222,
+                            height: 236,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
+                              addRepaintBoundaries: true,
                               itemCount: event.items.length,
                               separatorBuilder: (_, _) =>
                                   const SizedBox(width: 10),
@@ -220,17 +194,17 @@ class _FlashSaleHomeSectionState extends ConsumerState<FlashSaleHomeSection> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
-          color: selected ? AppColors.textPrimary : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          color: selected ? Colors.white : Colors.white.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+            color: selected ? AppColors.ctaDark : Colors.white,
           ),
         ),
       ),
@@ -263,8 +237,14 @@ class _FlashSaleProductCard extends StatelessWidget {
         width: 148,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.orange.shade100),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -273,7 +253,7 @@ class _FlashSaleProductCard extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(12),
+                    top: Radius.circular(16),
                   ),
                   child: product.thumbnailUrl != null
                       ? Image.network(
@@ -281,6 +261,9 @@ class _FlashSaleProductCard extends StatelessWidget {
                           height: 102,
                           width: double.infinity,
                           fit: BoxFit.cover,
+                          cacheWidth: 360,
+                          gaplessPlayback: true,
+                          filterQuality: FilterQuality.low,
                           errorBuilder: (_, _, _) => Container(
                             height: 102,
                             color: Colors.grey.shade200,
@@ -371,6 +354,8 @@ class _FlashSaleProductCard extends StatelessWidget {
                     ],
                     Text(
                       quotaText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10,
                         color: Colors.grey.shade700,
@@ -382,6 +367,64 @@ class _FlashSaleProductCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FlashSaleCountdownPill extends StatefulWidget {
+  final SaleEventModel event;
+  final bool isUpcoming;
+
+  const _FlashSaleCountdownPill({
+    required this.event,
+    required this.isUpcoming,
+  });
+
+  @override
+  State<_FlashSaleCountdownPill> createState() =>
+      _FlashSaleCountdownPillState();
+}
+
+class _FlashSaleCountdownPillState extends State<_FlashSaleCountdownPill> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Flexible(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: AppColors.ctaDark,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          '${widget.isUpcoming ? 'Mulai dalam' : 'Berakhir'} ${formatCountdownDuration(widget.event.countdownRemaining)}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
         ),
       ),
     );
