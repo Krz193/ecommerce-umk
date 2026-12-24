@@ -4,7 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:mobile/features/cart/models/cart_model.dart';
 import 'package:mobile/features/checkout/providers/checkout_provider.dart';
 import 'package:mobile/features/cart/providers/cart_provider.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/utils/currency_formatter.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:mobile/features/address/models/address_model.dart';
 import 'package:mobile/features/address/providers/address_provider.dart';
 import 'package:mobile/features/checkout/models/shipping_rate_model.dart';
@@ -480,6 +482,36 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Checkout & Pengiriman')),
+      bottomNavigationBar: cartState.maybeWhen(
+        data: (carts) {
+          final cart = _resolveTargetCart(carts);
+          if (cart == null || cart.items.isEmpty) return null;
+          final flashSummary = _computeCartFlashSummary(cart, flashSales);
+          final subtotal = flashSummary.effectiveSubtotal;
+          final shippingCost = selectedCourier?.price ?? 0;
+          final discountedSubtotal =
+              (subtotal - voucherDiscount).clamp(0, subtotal);
+          final totalAmount = discountedSubtotal + shippingCost;
+
+          return SafeArea(
+            top: false,
+            child: StickyPillButton(
+              label: selectedCourier != null
+                  ? 'Bayar Sekarang'
+                  : 'Pilih Kurir Dahulu',
+              helperText:
+                  'Total Bayar: ${CurrencyFormatter.format(totalAmount)}',
+              backgroundColor: AppColors.primary,
+              isLoading: isLoading,
+              compactIcon: Icons.arrow_forward_rounded,
+              onPressed: (isLoading || selectedCourier == null)
+                  ? null
+                  : handleCheckout,
+            ),
+          );
+        },
+        orElse: () => null,
+      ),
       body: cartState.when(
         data: (carts) {
           final cart = _resolveTargetCart(carts);
@@ -508,11 +540,17 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
           final flashSavings = flashSummary.flashSavings;
           final totalItems = cart.totalItems;
           final shippingCost = selectedCourier?.price ?? 0;
-          final discountedSubtotal = (subtotal - voucherDiscount).clamp(0, subtotal);
+          final discountedSubtotal =
+              (subtotal - voucherDiscount).clamp(0, subtotal);
           final totalAmount = discountedSubtotal + shippingCost;
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -752,38 +790,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                       const Center(child: CircularProgressIndicator()),
                 ),
 
-                const SizedBox(height: 24),
-
-                // 5. Checkout Button
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: (isLoading || selectedCourier == null)
-                        ? null
-                        : handleCheckout,
-                    style: ElevatedButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            selectedCourier != null
-                                ? 'Bayar ${CurrencyFormatter.format(totalAmount)}'
-                                : 'Pilih Pengiriman Dahulu',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                  ),
-                ),
+                const SizedBox(height: 16),
               ],
             ),
           );
@@ -1107,17 +1114,19 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                         .read(selectedShippingRateProvider.notifier)
                         .selectRate(option);
                   },
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                   child: Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
+                      color: isSelected
+                          ? AppColors.primarySurface
+                          : AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: isSelected
-                            ? Theme.of(context).primaryColor
-                            : Colors.grey.shade300,
-                        width: isSelected ? 2 : 1,
+                            ? AppColors.primary
+                            : AppColors.border,
+                        width: isSelected ? 1.5 : 1,
                       ),
                     ),
                     child: Row(

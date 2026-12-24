@@ -38,10 +38,9 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Product Detail'),
-
-        actions: [
-          const Padding(
+        title: const Text('Detail Produk'),
+        actions: const [
+          Padding(
             padding: EdgeInsets.only(right: 8),
             child: CartActionButton(),
           ),
@@ -51,73 +50,144 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
           .watch(productDetailProvider(widget.productId))
           .maybeWhen(
             data: (product) {
+              final flashInfo = ref
+                  .watch(productFlashSaleProvider(product.id))
+                  .asData
+                  ?.value;
+              final hasFlash =
+                  flashInfo != null && flashInfo.salePrice < product.price;
+              final displayPrice = hasFlash
+                  ? flashInfo.salePrice
+                  : product.price;
+              final showStrike = hasFlash || product.hasDiscount;
+              final strikePrice = hasFlash
+                  ? product.price
+                  : product.effectiveOriginalPrice;
+
               return SafeArea(
                 top: false,
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  decoration: const BoxDecoration(color: Colors.white),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: (product.stock <= 0 || _isAddingToCart)
-                          ? null
-                          : () async {
-                              setState(() {
-                                _isAddingToCart = true;
-                              });
-                              try {
-                                await ProductDetailPage.cartService.addToCart(
-                                  productId: product.id,
-                                  storeId: product.storeId,
-                                );
-
-                                ref.invalidate(cartProvider);
-
-                                if (!context.mounted) {
-                                  return;
-                                }
-
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Added to cart'),
-                                  ),
-                                );
-                              } catch (error) {
-                                if (!context.mounted) {
-                                  return;
-                                }
-
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      error.toString().replaceFirst(
-                                        'Exception: ',
-                                        '',
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              } finally {
-                                if (mounted) {
-                                  setState(() {
-                                    _isAddingToCart = false;
-                                  });
-                                }
-                              }
-                            },
-                      child: _isAddingToCart
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(
-                              product.stock <= 0
-                                  ? 'Out of Stock'
-                                  : 'Add To Cart',
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  decoration: const BoxDecoration(
+                    color: AppColors.surface,
+                    border: Border(top: BorderSide(color: AppColors.border)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 4,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (showStrike)
+                              Text(
+                                CurrencyFormatter.format(strikePrice),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textMuted,
+                                  decoration: TextDecoration.lineThrough,
+                                ),
+                              ),
+                            Text(
+                              CurrencyFormatter.format(displayPrice),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryHover,
+                              ),
                             ),
-                    ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 6,
+                        child: SizedBox(
+                          height: 48,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.ctaDark,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                            ),
+                            onPressed: (product.stock <= 0 || _isAddingToCart)
+                                ? null
+                                : () async {
+                                    setState(() {
+                                      _isAddingToCart = true;
+                                    });
+                                    try {
+                                      await ProductDetailPage.cartService
+                                          .addToCart(
+                                            productId: product.id,
+                                            storeId: product.storeId,
+                                          );
+
+                                      ref.invalidate(cartProvider);
+
+                                      if (!context.mounted) {
+                                        return;
+                                      }
+
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Ditambahkan ke keranjang',
+                                              ),
+                                            ),
+                                          );
+                                    } catch (error) {
+                                      if (!context.mounted) {
+                                        return;
+                                      }
+
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                error.toString().replaceFirst(
+                                                  'Exception: ',
+                                                  '',
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                    } finally {
+                                      if (mounted) {
+                                        setState(() {
+                                          _isAddingToCart = false;
+                                        });
+                                      }
+                                    }
+                                  },
+                            child: _isAddingToCart
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    product.stock <= 0
+                                        ? 'Stok Habis'
+                                        : '+ Keranjang',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -135,24 +205,33 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                   firstImage(product);
 
               return ListView(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
                   if (previewImageUrl != null) ...[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.network(
-                        previewImageUrl,
-                        height: 280,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) {
-                          return Container(
-                            height: 220,
-                            color: Colors.grey.shade200,
-                            alignment: Alignment.center,
-                            child: const Text('Image unavailable'),
-                          );
-                        },
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(23),
+                        child: Image.network(
+                          previewImageUrl,
+                          height: 290,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return Container(
+                              height: 240,
+                              color: AppColors.surfaceMuted,
+                              alignment: Alignment.center,
+                              child: const Text(
+                                'Gambar tidak tersedia',
+                                style: TextStyle(color: AppColors.textSecondary),
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
 
@@ -161,10 +240,11 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
 
                   Text(
                     product.name,
-
                     style: const TextStyle(
-                      fontSize: 28,
+                      fontSize: 22,
                       fontWeight: FontWeight.bold,
+                      height: 1.25,
+                      color: AppColors.textPrimary,
                     ),
                   ),
 
@@ -351,10 +431,11 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                   if (product.images.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     const Text(
-                      'Photos',
+                      'Foto Produk',
                       style: TextStyle(
-                        fontSize: 18,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -446,22 +527,26 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Description',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            'Deskripsi',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 12),
-          Text(product.description ?? 'No description'),
+          const SizedBox(height: 10),
+          Text(
+            product.description ?? 'Belum ada deskripsi',
+            style: const TextStyle(color: AppColors.textSecondary, height: 1.45),
+          ),
           if (hasCharacteristics(product)) ...[
             const SizedBox(height: 16),
             const Text(
-              'Characteristics',
+              'Karakteristik',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
@@ -470,11 +555,11 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
               runSpacing: 8,
               children: [
                 if (product.productType?.isNotEmpty == true)
-                  Chip(label: Text('Type: ${product.productType}')),
+                  Chip(label: Text('Tipe: ${product.productType}')),
                 if (product.size?.isNotEmpty == true)
-                  Chip(label: Text('Size: ${product.size}')),
+                  Chip(label: Text('Ukuran: ${product.size}')),
                 if (product.color?.isNotEmpty == true)
-                  Chip(label: Text('Color: ${product.color}')),
+                  Chip(label: Text('Warna: ${product.color}')),
               ],
             ),
           ],
@@ -510,15 +595,19 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
 
   Widget buildStockNotice(ProductModel product) {
     final (label, color, icon) = switch (product.stock) {
-      <= 0 => ('Out of stock', Colors.red, Icons.remove_shopping_cart_outlined),
+      <= 0 => (
+        'Stok habis',
+        AppColors.error,
+        Icons.remove_shopping_cart_outlined,
+      ),
       <= 5 => (
-        'Low stock: ${product.stock} left',
-        Colors.orange,
+        'Stok menipis: sisa ${product.stock}',
+        AppColors.primaryHover,
         Icons.warning_amber_outlined,
       ),
       _ => (
-        'Stock: ${product.stock}',
-        Colors.green,
+        'Stok tersedia: ${product.stock}',
+        AppColors.success,
         Icons.check_circle_outline,
       ),
     };
@@ -555,10 +644,11 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
           },
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.background,
               borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
             ),
             child: Row(
               children: [

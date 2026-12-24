@@ -119,7 +119,7 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
 
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Order completed')));
+      ).showSnackBar(const SnackBar(content: Text('Pesanan telah selesai')));
     } catch (error) {
       if (!mounted) {
         return;
@@ -246,7 +246,7 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
 
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Request submitted')));
+      ).showSnackBar(const SnackBar(content: Text('Pengajuan refund terkirim')));
     } catch (error) {
       if (!mounted) {
         return;
@@ -267,42 +267,41 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
   Color getStatusColor(String status) {
     switch (status) {
       case 'paid':
-        return Colors.green;
+        return AppColors.success;
       case 'pending':
-        return Colors.orange;
+        return AppColors.primaryHover;
       case 'expired':
-        return Colors.red;
       case 'failed':
-        return Colors.red;
+        return AppColors.error;
       default:
-        return Colors.grey;
+        return AppColors.textSecondary;
     }
   }
 
   String displayStatus(OrderDetailModel order) {
     if (order.paymentStatus == 'pending') {
-      return 'Waiting payment';
+      return 'Menunggu Pembayaran';
     }
     if (order.status == 'confirmed') {
-      return 'Confirmed';
+      return 'Dikonfirmasi';
     }
     if (order.paymentStatus == 'paid' && order.status == 'processing') {
-      return 'Processing';
+      return 'Diproses Penjual';
     }
     if (order.status == 'shipped') {
-      return 'Shipped';
+      return 'Dikirim';
     }
     if (order.status == 'completed') {
-      return 'Completed';
+      return 'Selesai';
     }
     if (order.status == 'cancelled') {
-      return 'Cancelled';
+      return 'Dibatalkan';
     }
     if (order.paymentStatus == 'expired') {
-      return 'Payment expired';
+      return 'Pembayaran Kedaluwarsa';
     }
     if (order.paymentStatus == 'failed') {
-      return 'Payment failed';
+      return 'Pembayaran Gagal';
     }
     return order.status;
   }
@@ -503,7 +502,12 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
             onRefresh: () =>
                 ref.refresh(orderDetailProvider(widget.orderId).future),
             child: ListView(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.fromLTRB(
+                24,
+                24,
+                24,
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 Container(
                   padding: const EdgeInsets.all(16),
