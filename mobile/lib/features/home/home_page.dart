@@ -547,12 +547,25 @@ class _HomePageState extends ConsumerState<HomePage> {
                             ),
 
                           const SizedBox(height: 14),
+                        ],
+                      ),
+                    ),
+                  ),
 
-                          // Flash Sale Ongoing & Upcoming Section
-                          const FlashSaleHomeSection(),
+                  // Flash Sale Ongoing & Upcoming Section
+                  const SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverToBoxAdapter(
+                      child: RepaintBoundary(child: FlashSaleHomeSection()),
+                    ),
+                  ),
 
-                          // Recommended Products Horizontal Scroll
-                          recommendedAsync.when(
+                  // Recommended Products Horizontal Scroll
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverToBoxAdapter(
+                      child: RepaintBoundary(
+                        child: recommendedAsync.when(
                             data: (recommendedItems) {
                               if (recommendedItems.isEmpty) {
                                 return const SizedBox.shrink();
@@ -678,9 +691,18 @@ class _HomePageState extends ConsumerState<HomePage> {
                             loading: () => const Center(
                               child: CircularProgressIndicator(),
                             ),
-                          ),
+                        ),
+                      ),
+                    ),
+                  ),
 
-                          // Main Product Title
+                  // Main Product Title
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Row(
                             children: [
                               const Icon(

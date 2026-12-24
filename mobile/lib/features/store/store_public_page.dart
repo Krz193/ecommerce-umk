@@ -35,23 +35,31 @@ class StorePublicPage extends ConsumerWidget {
           ref.invalidate(publicStoreProvider(storeId));
           ref.invalidate(publicStoreProductsProvider(storeId));
         },
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            24 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            storeAsync.when(
-              data: (store) => buildStoreHeader(context, ref, store),
-              error: (error, stackTrace) => Text(error.toString()),
-              loading: () => const LinearProgressIndicator(),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    storeAsync.when(
+                      data: (store) => buildStoreHeader(context, ref, store),
+                      error: (error, stackTrace) => Text(error.toString()),
+                      loading: () => const LinearProgressIndicator(),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 16),
 
             // Section: Rekomendasi Toko (Pilihan Seller)
-            ref.watch(publicStoreRecommendedProductsProvider(storeId)).when(
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ref.watch(publicStoreRecommendedProductsProvider(storeId)).when(
               data: (recommendedItems) {
                 if (recommendedItems.isEmpty) return const SizedBox.shrink();
 
@@ -197,42 +205,72 @@ class StorePublicPage extends ConsumerWidget {
               },
               error: (err, stack) => const SizedBox.shrink(),
               loading: () => const SizedBox.shrink(),
+                ),
+              ),
             ),
-            const Text(
-              'Produk Toko',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            const SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+              sliver: SliverToBoxAdapter(
+                child: Text(
+                  'Produk Toko',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            productsAsync.when(
+            ...productsAsync.when(
               data: (products) {
                 if (products.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 80),
-                    child: Center(
-                      child: Text('Belum ada produk yang dipublikasi'),
+                  return const [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 80),
+                        child: Center(
+                          child: Text('Belum ada produk yang dipublikasi'),
+                        ),
+                      ),
                     ),
-                  );
+                  ];
                 }
 
-                return GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    childAspectRatio: 0.62,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
+                return [
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverGrid(
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            childAspectRatio: 0.62,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                          ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          return RepaintBoundary(
+                            child: buildProductCard(context, products[index]),
+                          );
+                        },
+                        childCount: products.length,
+                      ),
+                    ),
                   ),
-                  itemCount: products.length,
-                  itemBuilder: (context, index) {
-                    return RepaintBoundary(
-                      child: buildProductCard(context, products[index]),
-                    );
-                  },
-                );
+                ];
               },
-              error: (error, stackTrace) => Text(error.toString()),
-              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, stackTrace) => [
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverToBoxAdapter(child: Text(error.toString())),
+                ),
+              ],
+              loading: () => const [
+                SliverToBoxAdapter(
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ],
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 24 + MediaQuery.paddingOf(context).bottom,
+              ),
             ),
           ],
         ),
