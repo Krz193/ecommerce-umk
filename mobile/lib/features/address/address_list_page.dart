@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/address/models/address_model.dart';
 import 'package:mobile/features/address/providers/address_provider.dart';
 
@@ -40,20 +41,23 @@ class _AddressListPageState extends ConsumerState<AddressListPage> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Delete Address'),
-          content: const Text('Delete this address?'),
+          title: const Text('Hapus Alamat?'),
+          content: const Text(
+            'Alamat ini akan dihapus dari daftar alamat pengiriman Anda.',
+          ),
           actions: [
             TextButton(
               onPressed: () {
                 Navigator.of(context).pop(false);
               },
-              child: const Text('Cancel'),
+              child: const Text('Batal'),
             ),
             ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
               onPressed: () {
                 Navigator.of(context).pop(true);
               },
-              child: const Text('Delete'),
+              child: const Text('Hapus'),
             ),
           ],
         );
@@ -81,7 +85,7 @@ class _AddressListPageState extends ConsumerState<AddressListPage> {
 
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Address deleted')));
+      ).showSnackBar(const SnackBar(content: Text('Alamat berhasil dihapus')));
     } catch (error) {
       if (!mounted) {
         return;
@@ -104,12 +108,28 @@ class _AddressListPageState extends ConsumerState<AddressListPage> {
     final addressAsync = ref.watch(addressProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Addresses')),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          context.push('/addresses/create');
-        },
-        child: const Icon(Icons.add),
+      appBar: AppBar(title: const Text('Daftar Alamat')),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          decoration: const BoxDecoration(
+            color: AppColors.background,
+            border: Border(top: BorderSide(color: AppColors.border)),
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.ctaDark,
+              ),
+              onPressed: () => context.push('/addresses/create'),
+              icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+              label: const Text('Tambah Alamat Baru'),
+            ),
+          ),
+        ),
       ),
       body: addressAsync.when(
         data: (addresses) {
@@ -119,22 +139,35 @@ class _AddressListPageState extends ConsumerState<AddressListPage> {
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'No addresses yet',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primaryLight,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.location_on_outlined,
+                        size: 32,
+                        color: AppColors.primaryHover,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: () {
-                        context.push('/addresses/create');
-                      },
-                      child: const Text('Add Address'),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Belum Ada Alamat Tersimpan',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Tambahkan alamat pengiriman agar proses checkout lebih cepat.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -147,7 +180,7 @@ class _AddressListPageState extends ConsumerState<AddressListPage> {
               ref.invalidate(addressProvider);
             },
             child: ListView.separated(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
               itemCount: addresses.length,
               separatorBuilder: (context, index) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
@@ -169,116 +202,166 @@ class _AddressListPageState extends ConsumerState<AddressListPage> {
   Widget buildAddressCard(AddressModel address) {
     final isUpdating = updatingAddressId == address.id;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  address.label?.isNotEmpty == true
-                      ? address.label!
-                      : address.recipientName,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              if (address.isDefault) buildDefaultBadge(),
-            ],
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: (isUpdating || address.isDefault)
+          ? null
+          : () => setDefault(address),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: address.isDefault
+              ? AppColors.primarySurface
+              : AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: address.isDefault ? AppColors.primary : AppColors.border,
+            width: address.isDefault ? 1.4 : 1,
           ),
-          if (address.latitude != null && address.longitude != null) ...[
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.blue.shade50,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.blue.shade200),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.gps_fixed_rounded, size: 12, color: Colors.blue.shade800),
-                  const SizedBox(width: 4),
-                  Text(
-                    'GPS Terpasang (${address.latitude!.toStringAsFixed(4)}, ${address.longitude!.toStringAsFixed(4)})',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.blue.shade900,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  address.isDefault
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  size: 18,
+                  color: address.isDefault
+                      ? AppColors.primary
+                      : AppColors.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    address.label?.isNotEmpty == true
+                        ? address.label!
+                        : address.recipientName,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
-          Text(address.recipientName),
-          const SizedBox(height: 4),
-          Text(address.phoneNumber),
-          const SizedBox(height: 4),
-          Text('${address.city}, ${address.province}'),
-          const SizedBox(height: 4),
-          Text(address.fullAddress),
-          if (address.notes != null && address.notes!.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Patokan: ${address.notes!}',
-              style: TextStyle(
-                fontSize: 13,
-                fontStyle: FontStyle.italic,
-                color: Colors.grey.shade700,
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              if (!address.isDefault)
-                TextButton(
-                  onPressed: isUpdating ? null : () => setDefault(address),
-                  child: const Text('Set Default'),
                 ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Edit address',
-                onPressed: isUpdating
-                    ? null
-                    : () {
-                        context.push('/addresses/${address.id}/edit');
-                      },
-                icon: const Icon(Icons.edit_outlined),
-              ),
-              IconButton(
-                tooltip: 'Delete address',
-                onPressed: isUpdating ? null : () => deleteAddress(address),
-                icon: const Icon(Icons.delete_outline),
+                if (address.isDefault) buildDefaultBadge(),
+              ],
+            ),
+            if (address.latitude != null && address.longitude != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.infoLight,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.gps_fixed_rounded,
+                      size: 12,
+                      color: AppColors.info,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'GPS Terpasang (${address.latitude!.toStringAsFixed(4)}, ${address.longitude!.toStringAsFixed(4)})',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.info,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
-          ),
-        ],
+            const SizedBox(height: 10),
+            Text(
+              '${address.recipientName} • ${address.phoneNumber}',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              address.fullAddress,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${address.city}, ${address.province}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            if (address.notes != null && address.notes!.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Patokan: ${address.notes!}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontStyle: FontStyle.italic,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            const Divider(height: 1),
+            Row(
+              children: [
+                if (!address.isDefault)
+                  TextButton(
+                    onPressed: isUpdating ? null : () => setDefault(address),
+                    child: const Text('Jadikan Utama'),
+                  ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: isUpdating
+                      ? null
+                      : () => context.push('/addresses/${address.id}/edit'),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Ubah'),
+                ),
+                IconButton(
+                  tooltip: 'Hapus alamat',
+                  onPressed: isUpdating ? null : () => deleteAddress(address),
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 18,
+                    color: AppColors.error,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget buildDefaultBadge() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.green.withValues(alpha: 0.12),
+        color: AppColors.primaryLight,
         borderRadius: BorderRadius.circular(999),
       ),
       child: const Text(
-        'Default',
-        style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold),
+        'Utama',
+        style: TextStyle(
+          fontSize: 11,
+          color: AppColors.primaryHover,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }

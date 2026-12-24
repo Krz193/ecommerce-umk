@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/config/supabase_provider.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ChangePasswordPage extends StatefulWidget {
@@ -92,14 +93,16 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Ubah Kata Sandi')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -213,27 +216,19 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 32),
-                ElevatedButton.icon(
-                  onPressed: isSaving ? null : _updatePassword,
-                  icon: isSaving
-                      ? const SizedBox.shrink()
-                      : const Icon(Icons.check_circle_outline_rounded),
-                  label: isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('Simpan Kata Sandi Baru'),
-                ),
+                const SizedBox(height: 16),
               ],
             ),
           ),
         ),
+      ),
+          StickyPillButton(
+            label: 'Simpan Kata Sandi Baru',
+            isLoading: isSaving,
+            compactIcon: Icons.check_rounded,
+            onPressed: isSaving ? null : _updatePassword,
+          ),
+        ],
       ),
     );
   }

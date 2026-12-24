@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:mobile/core/utils/currency_formatter.dart';
 import 'package:mobile/core/utils/date_formatter.dart';
 import 'package:mobile/features/donation/services/buyer_donation_service.dart';
@@ -596,9 +597,12 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
     final ewalletChannels =
         donationPaymentChannels.where((c) => c.category == 'ewallet').toList();
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return Column(
       children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            children: [
         _buildTargetBanner(),
         const SizedBox(height: 12),
         _buildShareLinkCard(),
@@ -759,37 +763,6 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
           ),
         ),
 
-        const SizedBox(height: 20),
-
-        SizedBox(
-          height: 50,
-          child: ElevatedButton.icon(
-            onPressed: _isGenerating ? null : _generatePayment,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            icon: _isGenerating
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.qr_code_2_rounded),
-            label: Text(
-              _isGenerating
-                  ? 'Membuat Nomor VA / QRIS...'
-                  : 'Generate VA / Bayar ${CurrencyFormatter.format(currentAmount)}',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
         if (_activeDonation != null && !_isGenerating) ...[
           const SizedBox(height: 10),
           OutlinedButton(
@@ -800,7 +773,18 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
             child: const Text('Kembali ke Tagihan Sebelumnya'),
           ),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
+      ],
+    ),
+        ),
+        StickyPillButton(
+          label: 'Generate VA / Bayar',
+          helperText: 'Nominal: ${CurrencyFormatter.format(currentAmount)}',
+          backgroundColor: AppColors.primary,
+          isLoading: _isGenerating,
+          compactIcon: Icons.arrow_forward_rounded,
+          onPressed: _isGenerating ? null : _generatePayment,
+        ),
       ],
     );
   }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/widgets/map_point_picker_field.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 
 import 'package:mobile/features/address/models/address_model.dart';
 import 'package:mobile/features/address/providers/address_provider.dart';
@@ -221,7 +222,17 @@ class _AddressFormPageState extends ConsumerState<AddressFormPage> {
 
           initialize(address);
 
-          return buildForm();
+          return Column(
+            children: [
+              Expanded(child: buildForm()),
+              StickyPillButton(
+                label: isEditing ? 'Simpan Alamat' : 'Tambah Alamat',
+                isLoading: isSaving,
+                compactIcon: Icons.check_rounded,
+                onPressed: isSaving ? null : saveAddress,
+              ),
+            ],
+          );
         },
         error: (error, stackTrace) {
           return Center(child: Text(error.toString()));
@@ -339,7 +350,7 @@ class _AddressFormPageState extends ConsumerState<AddressFormPage> {
               TextFormField(
                 controller: notesController,
                 decoration: const InputDecoration(
-                  labelText: 'Detail Tambahan / Patokan (Opsional)',
+                  labelText: 'Patokan / Detail (Opsional)',
                   hintText: 'Cth: Blok B3 No. 5, rumah pagar hitam, seberang masjid',
                 ),
                 minLines: 1,
@@ -375,17 +386,7 @@ class _AddressFormPageState extends ConsumerState<AddressFormPage> {
                 title: const Text('Jadikan sebagai alamat utama'),
                 contentPadding: EdgeInsets.zero,
               ),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: isSaving ? null : saveAddress,
-                child: isSaving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(isEditing ? 'Simpan Alamat' : 'Tambah Alamat'),
-              ),
+              const SizedBox(height: 16),
             ],
           ),
         ),

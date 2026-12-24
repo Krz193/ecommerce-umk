@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:mobile/core/utils/date_formatter.dart';
 import 'package:mobile/features/feedback/models/system_feedback_model.dart';
 import 'package:mobile/features/feedback/providers/feedback_provider.dart';
@@ -123,13 +124,16 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage>
   }
 
   Widget _buildFormTab(FeedbackSubmitState submitState) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
             // Info Header Banner
             Container(
               padding: const EdgeInsets.all(16),
@@ -310,52 +314,21 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage>
                 return null;
               },
             ),
-            const SizedBox(height: 28),
-
-            // Tombol Kirim
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: submitState.isLoading ? null : _handleSubmit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  elevation: 0,
-                ),
-                child: submitState.isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            Colors.white,
-                          ),
-                        ),
-                      )
-                    : const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.send_rounded, size: 18),
-                          SizedBox(width: 8),
-                          Text(
-                            'Kirim Masukan ke Admin',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ),
+            const SizedBox(height: 16),
           ],
         ),
       ),
+      ),
+        ),
+        StickyPillButton(
+          label: 'Kirim Masukan ke Admin',
+          helperText: 'Ditinjau oleh tim admin marketplace',
+          backgroundColor: AppColors.primary,
+          isLoading: submitState.isLoading,
+          compactIcon: Icons.arrow_forward_rounded,
+          onPressed: submitState.isLoading ? null : _handleSubmit,
+        ),
+      ],
     );
   }
 

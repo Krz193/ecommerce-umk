@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/config/supabase_provider.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:mobile/features/auth/models/app_user_model.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 
@@ -105,19 +106,21 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   }
 
   Widget buildForm(AppUserModel user) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: CircleAvatar(
-                  radius: 44,
-                  backgroundColor: AppColors.primaryLight,
-                  child: Text(
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: Form(
+              key: formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: CircleAvatar(
+                      radius: 44,
+                      backgroundColor: AppColors.primaryLight,
+                      child: Text(
                     user.fullName.isNotEmpty
                         ? user.fullName[0].toUpperCase()
                         : 'U',
@@ -191,27 +194,19 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
-              ElevatedButton.icon(
-                onPressed: isSaving ? null : saveProfile,
-                icon: isSaving
-                    ? const SizedBox.shrink()
-                    : const Icon(Icons.save_rounded),
-                label: isSaving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Simpan Perubahan'),
-              ),
+              const SizedBox(height: 16),
             ],
           ),
         ),
       ),
+        ),
+        StickyPillButton(
+          label: 'Simpan Perubahan',
+          isLoading: isSaving,
+          compactIcon: Icons.check_rounded,
+          onPressed: isSaving ? null : saveProfile,
+        ),
+      ],
     );
   }
 }
