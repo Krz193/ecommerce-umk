@@ -367,7 +367,8 @@ class BuyerDonationService {
             )
           ''')
           .eq('user_id', userId)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(100);
 
       return (response as List<dynamic>)
           .map(
@@ -386,7 +387,8 @@ class BuyerDonationService {
             )
           ''')
           .eq('user_id', userId)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(100);
 
       return (fallback as List<dynamic>)
           .map(

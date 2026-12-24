@@ -50,7 +50,8 @@ class _SellerFlashSalePageState extends ConsumerState<SellerFlashSalePage> {
           .select('id, name, price, stock, status, store_id, thumbnail_url')
           .eq('store_id', storeId)
           .isFilter('archived_at', null)
-          .order('name');
+          .order('name')
+          .limit(200);
 
       if (mounted) {
         setState(() {

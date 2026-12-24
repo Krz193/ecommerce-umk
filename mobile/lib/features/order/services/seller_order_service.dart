@@ -22,7 +22,8 @@ class SellerOrderService {
         .from('orders')
         .select()
         .eq('store_id', storeId)
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(100);
 
     return response
         .map<OrderModel>((json) => OrderModel.fromJson(json))

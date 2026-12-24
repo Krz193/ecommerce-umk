@@ -70,7 +70,9 @@ class AssistantService {
       query = query.eq('assistant_id', userId);
     }
 
-    final response = await query.order('created_at', ascending: false);
+    final response = await query
+        .order('created_at', ascending: false)
+        .limit(100);
     final List<dynamic> data = response as List<dynamic>;
     return data.map((json) => AssistanceLogModel.fromMap(json)).toList();
   }
@@ -147,7 +149,8 @@ class AssistantService {
             )
           ''')
           .eq('store_id', storeId)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(100);
 
       return (rows as List<dynamic>)
           .map(
@@ -166,7 +169,8 @@ class AssistantService {
             )
           ''')
           .eq('store_id', storeId)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(100);
 
       return (fallback as List<dynamic>)
           .map(
@@ -250,6 +254,7 @@ class AssistantService {
           ''')
           .eq('store_id', storeId)
           .order('created_at', ascending: false)
+          .limit(100)
           .timeout(
             const Duration(seconds: 10),
             onTimeout: () => throw Exception(
@@ -273,6 +278,7 @@ class AssistantService {
           ''')
           .eq('store_id', storeId)
           .order('created_at', ascending: false)
+          .limit(100)
           .timeout(
             const Duration(seconds: 10),
             onTimeout: () => throw Exception(

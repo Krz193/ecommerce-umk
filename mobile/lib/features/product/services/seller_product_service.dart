@@ -39,7 +39,8 @@ class SellerProductService {
           )
         ''')
         .eq('store_id', storeId)
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(150);
 
     return response
         .map<ProductModel>((json) => ProductModel.fromJson(json))

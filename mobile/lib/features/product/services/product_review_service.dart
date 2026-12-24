@@ -28,7 +28,8 @@ class ProductReviewService {
           ''')
           .eq('product_id', productId)
           .eq('is_approved', true)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(50);
 
       final list = (response as List)
           .map((json) => ProductReviewModel.fromJson(json))

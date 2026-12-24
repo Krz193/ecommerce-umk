@@ -74,6 +74,7 @@ final publicStoreProductsProvider =
           .eq('store_id', storeId)
           .eq('status', 'published')
           .order('created_at', ascending: false)
+          .limit(60)
           .timeout(
             const Duration(seconds: 10),
             onTimeout: () => throw Exception(
@@ -115,6 +116,7 @@ final publicStoreRecommendedProductsProvider =
             .eq('product.store_id', storeId)
             .eq('product.status', 'published')
             .order('priority', ascending: false)
+            .limit(12)
             .timeout(const Duration(seconds: 10));
 
         return List<Map<String, dynamic>>.from(response as List);

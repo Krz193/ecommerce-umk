@@ -204,7 +204,8 @@ class StoreService {
             )
           ''')
           .eq('store_id', storeId)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(200);
 
       return (products as List<dynamic>).map((raw) {
         final map = Map<String, dynamic>.from(raw as Map);

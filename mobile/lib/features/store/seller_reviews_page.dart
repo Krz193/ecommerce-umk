@@ -25,7 +25,8 @@ final storeReviewsProvider = FutureProvider.family
         )
       ''')
           .eq('products.store_id', storeId)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(50);
 
       return List<Map<String, dynamic>>.from(response as List);
     });

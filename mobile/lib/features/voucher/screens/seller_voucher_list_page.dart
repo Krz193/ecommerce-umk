@@ -85,7 +85,9 @@ class _SellerVoucherListPageState extends ConsumerState<SellerVoucherListPage> {
           .from('products')
           .select('id, name, price, stock, status, store_id')
           .eq('store_id', storeId)
-          .inFilter('status', ['published', 'active']);
+          .inFilter('status', ['published', 'active'])
+          .order('name')
+          .limit(200);
 
       fetchedProducts = (prodsRes as List)
           .map((p) => ProductModel.fromJson(p as Map<String, dynamic>))
@@ -1106,7 +1108,7 @@ class _VoucherFormDialogState extends ConsumerState<_VoucherFormDialog> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: ListView.separated(
-                      shrinkWrap: true,
+                      shrinkWrap: widget.storeProducts.length <= 4,
                       itemCount: widget.storeProducts.length,
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (c, idx) {

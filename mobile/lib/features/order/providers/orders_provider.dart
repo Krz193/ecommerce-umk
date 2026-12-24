@@ -17,7 +17,8 @@ final ordersProvider = FutureProvider.autoDispose<List<OrderModel>>((
       .from('orders')
       .select()
       .eq('user_id', user.id)
-      .order('created_at', ascending: false);
+      .order('created_at', ascending: false)
+      .limit(100);
 
   return response.map<OrderModel>((json) => OrderModel.fromJson(json)).toList();
 });
