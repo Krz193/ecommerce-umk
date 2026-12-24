@@ -1,7 +1,7 @@
 # Konteks Project — Marketplace UMK
 
 Dokumen acuan manusia untuk repo `ecommerce-umk`.
-Terakhir diverifikasi dari kode dan migration: 17 Desember 2026.
+Terakhir diverifikasi dari kode dan migration: 24 Desember 2026 (`mobile` v1.1.0+2).
 
 Aturan kerja agent ada di `AGENTS.md`. Dokumen ini memuat konteks produk, arsitektur, flow, data, status fitur, dan keputusan.
 Schema source of truth tetap `supabase/migrations/`; perilaku source of truth tetap kode.
@@ -32,7 +32,7 @@ Transisi peran tersedia lewat RPC: `become_seller`, `become_assistant`, `become_
 
 | Sub-sistem | Teknologi | Lokasi |
 | --- | --- | --- |
-| Mobile app | Flutter, Dart SDK `^3.11.5`; `flutter_riverpod ^3.3.1`, `go_router ^17.2.3`, `supabase_flutter ^2.12.4`, `flutter_map`, `flutter_webrtc`, `firebase_messaging`, `flutter_local_notifications` | `mobile/` |
+| Mobile app | Flutter `v1.1.0+2`, Dart SDK `^3.11.5`; `flutter_riverpod ^3.3.1`, `go_router ^17.2.3`, `supabase_flutter ^2.12.4`, `flutter_map`, `flutter_webrtc`, `firebase_messaging`, `flutter_local_notifications` | `mobile/` |
 | Admin panel | Laravel `^13.17`, PHP `^8.3`, Inertia `^3.0`, React `^19.2`, TypeScript, Tailwind CSS v4, Radix UI | `admin/` |
 | Backend & DB | Supabase (PostgreSQL, RLS, trigger, PL/pgSQL RPC, Auth, Storage) | `supabase/migrations/` |
 | Edge Functions | Deno + TypeScript | `supabase/functions/` |
@@ -46,6 +46,7 @@ Pola arsitektur:
 * Flutter boleh direct read data publik/aman dan write data non-kritis sesuai RLS, tetapi tidak dipercaya untuk lifecycle transaksi.
 * Checkout, pembayaran, settlement, stok, dan perubahan status kritis berjalan di Edge Function/RPC dengan service role atau RLS ketat.
 * Admin memakai dua koneksi DB: lokal (session, audit admin) dan `marketplace` (Supabase Postgres).
+* Design system Flutter (`v1.1.0+2`): canvas hangat `#FAF6F2`, aksen utama `#F97316`, CTA pill gelap `#111827`, border halus `#EAE2D8`, floating pill `CustomerShell` (`NavigationBar`), serta penanganan bottom safe area & `systemOverlayStyle` untuk Android 15 edge-to-edge (`targetSdk 35`) dan iOS home indicator.
 
 Edge Functions yang ada:
 
@@ -174,11 +175,11 @@ Status diverifikasi dari kode dan migration. Kolom "Implementasi" menyebut bukti
 | --- | --- | --- |
 | Auth, profil, ubah password, hapus akun | Selesai | fitur `auth`, `account`, edge `delete-account` |
 | Alamat CRUD + pencarian area Biteship | Selesai | fitur `address`, `biteship-areas` |
-| Katalog, pencarian, kategori, filter harga | Selesai | `home`, `explore`, `product` |
-| Rekomendasi & flash sale & voucher | Selesai | `product_recommendations`, `sale_events`, `store_vouchers` |
-| Cart & checkout single-store | Selesai | `cart`, `checkout`, edge `checkout` |
-| Pembayaran Midtrans, countdown, polling | Selesai | `payment`, edge `payment-webhook`, `check-payment-status` |
-| Riwayat & detail order, timeline | Selesai | fitur `order` |
+| Katalog, pencarian, kategori, filter harga | Selesai (redesign v1.1.0) | `home` (filter sheet, kategori 1 baris, quick-add `+`), `explore`, `product` (sticky CTA 2 sisi) |
+| Rekomendasi & flash sale & voucher | Selesai (redesign v1.1.0) | `product_recommendations`, `sale_events`, `store_vouchers`, `flash_sale_home_section` |
+| Cart & checkout single-store | Selesai (redesign v1.1.0) | `cart` (stepper pill, Bahasa Indonesia), `checkout` (inset bawah dinamis), edge `checkout` |
+| Pembayaran Midtrans, countdown, polling | Selesai (redesign v1.1.0) | `payment` (hero status, salin VA, panduan accordion, `SafeArea`), edge `payment-webhook`, `check-payment-status` |
+| Riwayat & detail order, timeline | Selesai (redesign v1.1.0) | `orders` (filter status, progress bar 3 tahap), `order_detail` (Bahasa Indonesia, inset bawah) |
 | Tracking pengiriman + peta | Selesai | `logistics`, `flutter_map` |
 | Confirm received | Selesai | edge `update-order-status` |
 | Review & rating bintang | Selesai | `product_reviews`, fitur `product` |
@@ -193,7 +194,7 @@ Status diverifikasi dari kode dan migration. Kolom "Implementasi" menyebut bukti
 
 | Fitur | Status | Bukti / Lokasi |
 | --- | --- | --- |
-| Onboarding & profil toko | Selesai | rute `/seller/onboarding`, `/seller/edit-store` |
+| Onboarding & profil toko | Selesai (redesign v1.1.0) | rute `/seller/onboarding`, `/seller/edit-store`, `/seller/store` (dual quick action `+ Produk` & `Flash Sale`) |
 | CRUD produk, gambar, karakteristik (tipe/ukuran/warna), draft/publish | Selesai | `seller/products`, `product_images` |
 | Stok masuk, adjustment, stock opname, riwayat movement | Selesai | RPC `record_stock_in`, `record_stock_adjustment`, `stock_movements` |
 | Manajemen pesanan, filter/cari, ship order | Selesai | `seller/orders`, `order` |
