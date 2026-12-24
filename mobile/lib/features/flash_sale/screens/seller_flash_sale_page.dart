@@ -432,7 +432,7 @@ class _SellerFlashSalePageState extends ConsumerState<SellerFlashSalePage> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: isOwnedByStore
-                                          ? Colors.orange.shade50
+                                          ? AppColors.primaryLight
                                           : AppColors.primaryLight,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
@@ -479,7 +479,7 @@ class _SellerFlashSalePageState extends ConsumerState<SellerFlashSalePage> {
                                 '${DateFormatter.format(event.startTime)} — ${DateFormatter.format(event.endTime)}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.grey.shade600,
+                                  color: AppColors.textSecondary,
                                 ),
                               ),
                               const Divider(height: 20),
@@ -488,7 +488,7 @@ class _SellerFlashSalePageState extends ConsumerState<SellerFlashSalePage> {
                                   'Belum ada produk toko Anda yang terdaftar di event ini.',
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: Colors.grey.shade600,
+                                    color: AppColors.textSecondary,
                                   ),
                                 )
                               else

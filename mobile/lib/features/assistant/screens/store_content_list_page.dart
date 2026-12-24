@@ -115,7 +115,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                 Icon(
                   Icons.store_outlined,
                   size: 64,
-                  color: Colors.grey.shade400,
+                  color: AppColors.textMuted,
                 ),
                 const SizedBox(height: 16),
                 const Text(
@@ -126,7 +126,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                 Text(
                   'Tidak ada data toko yang dipilih atau ditugaskan untuk melihat konten.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton(
@@ -315,7 +315,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                               Icon(
                                 Icons.filter_alt_off_outlined,
                                 size: 52,
-                                color: Colors.grey.shade400,
+                                color: AppColors.textMuted,
                               ),
                               const SizedBox(height: 12),
                               const Text(
@@ -475,7 +475,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
           Icon(
             Icons.campaign_outlined,
             size: 64,
-            color: Colors.grey.shade400,
+            color: AppColors.textMuted,
           ),
           const SizedBox(height: 16),
           Text(
@@ -493,7 +493,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                   ? 'Asisten pendamping belum mencatat link bukti konten platform eksternal atau angka engagement untuk toko ini.'
                   : 'Catat platform eksternal tempat konten UMK diupload, link bukti tayang, dan angka engagement (Reach, Likes, Komentar, Share, Leads).',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
             ),
           ),
           if (!widget.isReadOnly) ...[
@@ -550,16 +550,16 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
     final IconData icon;
     switch (item.syncStatus) {
       case 'synced':
-        bg = Colors.green.shade50;
+        bg = AppColors.successLight;
         fg = Colors.green.shade800;
         icon = Icons.check_circle_outline;
       case 'unsupported':
-        bg = Colors.grey.shade200;
+        bg = AppColors.border;
         fg = Colors.grey.shade800;
         icon = Icons.block_outlined;
       case 'failed':
       case 'error':
-        bg = Colors.red.shade50;
+        bg = AppColors.errorLight;
         fg = Colors.red.shade800;
         icon = Icons.error_outline;
       case 'pending':
@@ -608,7 +608,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
       elevation: 2,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: AppColors.border),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -672,7 +672,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.grey.shade100,
+                            color: AppColors.surfaceMuted,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -730,7 +730,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                   Icon(
                     Icons.person_outline,
                     size: 14,
-                    color: Colors.grey.shade600,
+                    color: AppColors.textSecondary,
                   ),
                   const SizedBox(width: 4),
                   Expanded(
@@ -738,7 +738,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                       'Diupload oleh Asisten: ${item.creatorName ?? 'Asisten UMK'}',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey.shade700,
+                        color: AppColors.textSecondary,
                         fontWeight: FontWeight.w500,
                       ),
                       overflow: TextOverflow.ellipsis,
@@ -747,7 +747,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                   const SizedBox(width: 8),
                   Text(
                     DateFormatter.format(item.createdAt),
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                   ),
                 ],
               ),
@@ -815,7 +815,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                 decoration: BoxDecoration(
                   color: Colors.grey.shade50,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.grey.shade200),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -834,7 +834,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.grey.shade700,
+                                  color: AppColors.textSecondary,
                                 ),
                               ),
                               _buildSyncStatusBadge(item),
@@ -888,7 +888,7 @@ class _StoreContentListPageState extends ConsumerState<StoreContentListPage> {
                           'Terakhir sinkron: ${DateFormatter.format(item.lastSyncedAt!)}',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Colors.grey.shade600,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                       if (item.syncError != null &&

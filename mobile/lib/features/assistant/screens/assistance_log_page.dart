@@ -60,7 +60,7 @@ class AssistanceLogPage extends ConsumerWidget {
                     Icon(
                       Icons.history_outlined,
                       size: 64,
-                      color: Colors.grey.shade400,
+                      color: AppColors.textMuted,
                     ),
                     const SizedBox(height: 12),
                     const Text(
@@ -76,7 +76,7 @@ class AssistanceLogPage extends ConsumerWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.grey.shade600,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
@@ -117,7 +117,7 @@ class AssistanceLogPage extends ConsumerWidget {
       elevation: 1,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: AppColors.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -186,7 +186,7 @@ class AssistanceLogPage extends ConsumerWidget {
                             DateFormatter.format(log.createdAt),
                             style: TextStyle(
                               fontSize: 11,
-                              color: Colors.grey.shade600,
+                              color: AppColors.textSecondary,
                             ),
                           ),
                         ],
@@ -206,7 +206,7 @@ class AssistanceLogPage extends ConsumerWidget {
                           log.description!,
                           style: TextStyle(
                             fontSize: 13,
-                            color: Colors.grey.shade700,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                       ],
@@ -222,7 +222,7 @@ class AssistanceLogPage extends ConsumerWidget {
                 decoration: BoxDecoration(
                   color: Colors.grey.shade50,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade200),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: Wrap(
                   spacing: 12,
@@ -262,7 +262,7 @@ class AssistanceLogPage extends ConsumerWidget {
                     log.storeName!,
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.grey.shade600,
+                      color: AppColors.textSecondary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),

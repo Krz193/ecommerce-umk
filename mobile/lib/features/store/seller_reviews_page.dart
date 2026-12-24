@@ -192,7 +192,7 @@ class SellerReviewsPage extends ConsumerWidget {
                                   Container(
                                     padding: const EdgeInsets.all(10),
                                     decoration: BoxDecoration(
-                                      color: Colors.blue.shade50,
+                                      color: AppColors.infoLight,
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(
                                         color: Colors.blue.shade200,

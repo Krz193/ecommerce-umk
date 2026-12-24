@@ -612,7 +612,7 @@ class _LogisticsPartnerDashboardPageState
                               ),
                               Text(
                                 'Pesanan #${(order['order_number'] ?? order['id']).toString().substring(0, 8)}',
-                                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                               ),
                             ],
                           ),
@@ -654,7 +654,7 @@ class _LogisticsPartnerDashboardPageState
                               child: Text(
                                 'Belum ada percakapan dengan pembeli.\nKirim pesan untuk konfirmasi titik antar.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
+                                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
                               ),
                             )
                           : ListView.builder(
@@ -669,7 +669,7 @@ class _LogisticsPartnerDashboardPageState
                                     margin: const EdgeInsets.symmetric(vertical: 4),
                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                     decoration: BoxDecoration(
-                                      color: isMe ? AppColors.primary : Colors.grey.shade200,
+                                      color: isMe ? AppColors.primary : AppColors.border,
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Column(
@@ -705,7 +705,7 @@ class _LogisticsPartnerDashboardPageState
                               width: double.infinity,
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade200,
+                                color: AppColors.border,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Text(
@@ -1010,7 +1010,7 @@ class _LogisticsPartnerDashboardPageState
                 Column(
                   children: [
                     const Icon(Icons.store, color: AppColors.primary, size: 20),
-                    Container(height: 44, width: 2, color: Colors.grey.shade300),
+                    Container(height: 44, width: 2, color: AppColors.border),
                     const Icon(Icons.location_on, color: Colors.redAccent, size: 20),
                   ],
                 ),
@@ -1027,7 +1027,7 @@ class _LogisticsPartnerDashboardPageState
                         originFullLine,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                       ),
                       if (storeNotes.isNotEmpty)
                         Text(
@@ -1035,7 +1035,7 @@ class _LogisticsPartnerDashboardPageState
                           style: TextStyle(
                             fontSize: 11,
                             fontStyle: FontStyle.italic,
-                            color: Colors.grey.shade600,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                       if (storePhone.isNotEmpty && tabIndex != 2) ...[
@@ -1080,7 +1080,7 @@ class _LogisticsPartnerDashboardPageState
                         address,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                       ),
                       if (buyerNotes.isNotEmpty)
                         Text(
@@ -1088,7 +1088,7 @@ class _LogisticsPartnerDashboardPageState
                           style: TextStyle(
                             fontSize: 11,
                             fontStyle: FontStyle.italic,
-                            color: Colors.grey.shade600,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                     ],
@@ -1104,12 +1104,12 @@ class _LogisticsPartnerDashboardPageState
               decoration: BoxDecoration(
                 color: Colors.grey.shade50,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.grey.shade200),
+                border: Border.all(color: AppColors.border),
               ),
               child: Row(
                 children: [
                   Icon(isOjek ? Icons.motorcycle : Icons.inventory_2_outlined,
-                      size: 18, color: Colors.grey.shade700),
+                      size: 18, color: AppColors.textSecondary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1215,7 +1215,7 @@ class _LogisticsPartnerDashboardPageState
                 children: [
                   Text(
                     'Riwayat Selesai',
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
                   ),
                   Row(
                     children: [
@@ -1254,7 +1254,7 @@ class _LogisticsPartnerDashboardPageState
       case 'rejected':
         return Colors.red;
       default:
-        return Colors.grey.shade700;
+        return AppColors.textSecondary;
     }
   }
 
@@ -1319,7 +1319,7 @@ class _LogisticsPartnerDashboardPageState
                       margin: const EdgeInsets.only(bottom: 16),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.red.shade50,
+                        color: AppColors.errorLight,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -1358,7 +1358,7 @@ class _LogisticsPartnerDashboardPageState
                       ? Icons.motorcycle
                       : Icons.task_alt,
               size: 48,
-              color: Colors.grey.shade400,
+              color: AppColors.textMuted,
             ),
             const SizedBox(height: 8),
             Text(
@@ -1368,7 +1368,7 @@ class _LogisticsPartnerDashboardPageState
                       ? 'Tidak ada pengiriman yang sedang berjalan aktif.'
                       : 'Belum ada riwayat pengiriman selesai.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
             ),
           ],
         ),

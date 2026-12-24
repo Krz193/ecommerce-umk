@@ -85,7 +85,7 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
                     Icon(
                       Icons.school_outlined,
                       size: 64,
-                      color: Colors.grey.shade400,
+                      color: AppColors.textMuted,
                     ),
                     const SizedBox(height: 12),
                     const Text(
@@ -101,7 +101,7 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.grey.shade600,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
@@ -140,7 +140,7 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: isEnrolled ? Colors.green.shade300 : Colors.grey.shade200,
+          color: isEnrolled ? Colors.green.shade300 : AppColors.border,
           width: isEnrolled ? 1.5 : 1,
         ),
       ),
@@ -161,8 +161,8 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
                     color: training.status == 'upcoming'
                         ? AppColors.primaryLight
                         : (training.status == 'completed'
-                              ? Colors.grey.shade100
-                              : Colors.orange.shade50),
+                              ? AppColors.surfaceMuted
+                              : AppColors.primaryLight),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -173,7 +173,7 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
                       color: training.status == 'upcoming'
                           ? AppColors.primaryHover
                           : (training.status == 'completed'
-                                ? Colors.grey.shade700
+                                ? AppColors.textSecondary
                                 : Colors.orange.shade800),
                     ),
                   ),
@@ -185,7 +185,7 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.green.shade50,
+                      color: AppColors.successLight,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Row(
@@ -220,7 +220,7 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
               const SizedBox(height: 4),
               Text(
                 training.description!,
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
             ],
             const Divider(height: 20),
@@ -282,7 +282,7 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
                 decoration: BoxDecoration(
                   color: Colors.grey.shade50,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.grey.shade200),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -336,7 +336,7 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
                                 errorBuilder: (_, _, _) => Container(
                                   width: 88,
                                   height: 64,
-                                  color: Colors.grey.shade200,
+                                  color: AppColors.border,
                                   child: const Icon(
                                     Icons.broken_image_outlined,
                                     size: 18,

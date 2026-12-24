@@ -191,7 +191,7 @@ class AssistantDashboardPage extends ConsumerWidget {
                       elevation: 2,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: Colors.grey.shade300),
+                        side: BorderSide(color: AppColors.border),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -230,7 +230,7 @@ class AssistantDashboardPage extends ConsumerWidget {
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
                                                 fontSize: 11,
-                                                color: Colors.grey.shade600,
+                                                color: AppColors.textSecondary,
                                               ),
                                             ),
                                         ],
@@ -594,7 +594,7 @@ class AssistantDashboardPage extends ConsumerWidget {
           children: [
             Text(
               label,
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 4),
             Text(
@@ -608,7 +608,7 @@ class AssistantDashboardPage extends ConsumerWidget {
             const SizedBox(height: 2),
             Text(
               sub,
-              style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
             ),
           ],
         ),
@@ -626,7 +626,7 @@ class AssistantDashboardPage extends ConsumerWidget {
   }) {
     final bool isDisabled = onTap == null;
     return Material(
-      color: isDisabled ? Colors.grey.shade200 : Colors.white,
+      color: isDisabled ? AppColors.border : Colors.white,
       borderRadius: BorderRadius.circular(16),
       elevation: isDisabled ? 0 : 2,
       child: InkWell(
@@ -637,7 +637,7 @@ class AssistantDashboardPage extends ConsumerWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isDisabled ? Colors.grey.shade300 : color.withAlpha(50),
+              color: isDisabled ? AppColors.border : color.withAlpha(50),
             ),
           ),
           child: Column(
@@ -648,13 +648,13 @@ class AssistantDashboardPage extends ConsumerWidget {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: isDisabled
-                      ? Colors.grey.shade400
+                      ? AppColors.textMuted
                       : color.withAlpha(25),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   icon,
-                  color: isDisabled ? Colors.grey.shade600 : color,
+                  color: isDisabled ? AppColors.textSecondary : color,
                   size: 24,
                 ),
               ),
@@ -664,13 +664,13 @@ class AssistantDashboardPage extends ConsumerWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
-                  color: isDisabled ? Colors.grey.shade600 : Colors.black87,
+                  color: isDisabled ? AppColors.textSecondary : Colors.black87,
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

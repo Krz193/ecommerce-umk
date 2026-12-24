@@ -152,12 +152,12 @@ class _NotificationListPageState extends ConsumerState<NotificationListPage> {
                         Icon(
                           Icons.notifications_none_rounded,
                           size: 64,
-                          color: Colors.grey.shade400,
+                          color: AppColors.textMuted,
                         ),
                         const SizedBox(height: 12),
                         Text(
                           'Belum ada notifikasi pada kategori ini',
-                          style: TextStyle(color: Colors.grey.shade600),
+                          style: TextStyle(color: AppColors.textSecondary),
                         ),
                       ],
                     ),
@@ -202,7 +202,7 @@ class _NotificationListPageState extends ConsumerState<NotificationListPage> {
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: item.isRead
-                                  ? Colors.grey.shade200
+                                  ? AppColors.border
                                   : AppColors.primary.withAlpha(80),
                             ),
                           ),
@@ -252,7 +252,7 @@ class _NotificationListPageState extends ConsumerState<NotificationListPage> {
                                       item.body,
                                       style: TextStyle(
                                         fontSize: 13,
-                                        color: Colors.grey.shade700,
+                                        color: AppColors.textSecondary,
                                       ),
                                     ),
                                     const SizedBox(height: 8),
@@ -264,7 +264,7 @@ class _NotificationListPageState extends ConsumerState<NotificationListPage> {
                                           DateFormatter.format(item.createdAt),
                                           style: TextStyle(
                                             fontSize: 11,
-                                            color: Colors.grey.shade500,
+                                            color: AppColors.textMuted,
                                           ),
                                         ),
                                         if (item.targetRoute != null &&

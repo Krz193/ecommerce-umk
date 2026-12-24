@@ -129,7 +129,7 @@ class SellerBuyerCartsPage extends ConsumerWidget {
                               Icon(
                                 Icons.remove_shopping_cart_outlined,
                                 size: 48,
-                                color: Colors.grey.shade400,
+                                color: AppColors.textMuted,
                               ),
                               const SizedBox(height: 10),
                               const Text(
@@ -158,7 +158,7 @@ class SellerBuyerCartsPage extends ConsumerWidget {
                           margin: const EdgeInsets.only(bottom: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(color: Colors.grey.shade200),
+                            side: BorderSide(color: AppColors.border),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(14),
@@ -187,7 +187,7 @@ class SellerBuyerCartsPage extends ConsumerWidget {
                                               buyerPhone,
                                               style: TextStyle(
                                                 fontSize: 12,
-                                                color: Colors.grey.shade600,
+                                                color: AppColors.textSecondary,
                                               ),
                                             ),
                                         ],
@@ -210,7 +210,7 @@ class SellerBuyerCartsPage extends ConsumerWidget {
                                           '$buyerTotalItems item',
                                           style: TextStyle(
                                             fontSize: 11,
-                                            color: Colors.grey.shade600,
+                                            color: AppColors.textSecondary,
                                           ),
                                         ),
                                       ],
@@ -259,7 +259,7 @@ class SellerBuyerCartsPage extends ConsumerWidget {
                                     'Terakhir diperbarui: ${DateFormatter.formatDateTime(updatedAt)}',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: Colors.grey.shade500,
+                                      color: AppColors.textMuted,
                                     ),
                                   ),
                                 ],
@@ -286,7 +286,7 @@ class SellerBuyerCartsPage extends ConsumerWidget {
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
-                            side: BorderSide(color: Colors.grey.shade200),
+                            side: BorderSide(color: AppColors.border),
                           ),
                           title: Text(
                             p['product_name']?.toString() ?? 'Produk',
@@ -324,7 +324,7 @@ class SellerBuyerCartsPage extends ConsumerWidget {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 4),
         Text(

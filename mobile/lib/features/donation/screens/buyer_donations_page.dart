@@ -131,7 +131,7 @@ class _BuyerDonationsPageState extends ConsumerState<BuyerDonationsPage> {
                         Icon(
                           Icons.volunteer_activism_outlined,
                           size: 64,
-                          color: Colors.grey.shade400,
+                          color: AppColors.textMuted,
                         ),
                         const SizedBox(height: 12),
                         const Text(
@@ -147,7 +147,7 @@ class _BuyerDonationsPageState extends ConsumerState<BuyerDonationsPage> {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13,
-                            color: Colors.grey.shade600,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                       ],
@@ -180,16 +180,16 @@ class _BuyerDonationsPageState extends ConsumerState<BuyerDonationsPage> {
     Color badgeBg;
     Color badgeFg;
     if (isDistributed) {
-      badgeBg = Colors.green.shade50;
+      badgeBg = AppColors.successLight;
       badgeFg = Colors.green.shade800;
     } else if (isPaid) {
       badgeBg = AppColors.primaryLight;
       badgeFg = AppColors.primaryHover;
     } else if (isPendingActive) {
-      badgeBg = Colors.orange.shade50;
+      badgeBg = AppColors.primaryLight;
       badgeFg = Colors.orange.shade900;
     } else {
-      badgeBg = Colors.red.shade50;
+      badgeBg = AppColors.errorLight;
       badgeFg = Colors.red.shade800;
     }
 
@@ -197,7 +197,7 @@ class _BuyerDonationsPageState extends ConsumerState<BuyerDonationsPage> {
       elevation: 1,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: AppColors.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -248,7 +248,7 @@ class _BuyerDonationsPageState extends ConsumerState<BuyerDonationsPage> {
             const SizedBox(height: 4),
             Text(
               'Donatur: ${donation.donorName} · ${DateFormatter.format(donation.createdAt)}',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
             if (donation.donationNumber != null ||
                 donation.paymentChannel != null) ...[
@@ -283,14 +283,14 @@ class _BuyerDonationsPageState extends ConsumerState<BuyerDonationsPage> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
+                        color: AppColors.surfaceMuted,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         donation.donationNumber!,
                         style: TextStyle(
                           fontSize: 11,
-                          color: Colors.grey.shade700,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ),
@@ -316,7 +316,7 @@ class _BuyerDonationsPageState extends ConsumerState<BuyerDonationsPage> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
+                  color: AppColors.primaryLight,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -346,7 +346,7 @@ class _BuyerDonationsPageState extends ConsumerState<BuyerDonationsPage> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.green.shade50,
+                  color: AppColors.successLight,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(

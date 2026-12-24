@@ -224,7 +224,7 @@ class _AssistantDonationsPageState
       elevation: 1,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: AppColors.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -400,7 +400,7 @@ class _AssistantDonationsPageState
           const SizedBox(height: 2),
           Text(
             sub,
-            style: TextStyle(fontSize: 10, color: Colors.grey.shade700),
+            style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -528,14 +528,14 @@ class _AssistantDonationsPageState
       decoration: BoxDecoration(
         color: Colors.grey.shade50,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         children: [
           Icon(
             Icons.volunteer_activism_outlined,
             size: 48,
-            color: Colors.grey.shade400,
+            color: AppColors.textMuted,
           ),
           const SizedBox(height: 10),
           const Text(
@@ -546,7 +546,7 @@ class _AssistantDonationsPageState
           Text(
             'Bagikan link halaman donasi toko atau sisipkan pada konten promosi/kisah UMK untuk menjangkau donatur.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
         ],
       ),
@@ -561,16 +561,16 @@ class _AssistantDonationsPageState
     Color badgeBg;
     Color badgeFg;
     if (isDistributed) {
-      badgeBg = Colors.green.shade50;
+      badgeBg = AppColors.successLight;
       badgeFg = Colors.green.shade800;
     } else if (isPaid) {
       badgeBg = AppColors.primaryLight;
       badgeFg = AppColors.primaryHover;
     } else if (isPending) {
-      badgeBg = Colors.orange.shade50;
+      badgeBg = AppColors.primaryLight;
       badgeFg = Colors.orange.shade900;
     } else {
-      badgeBg = Colors.red.shade50;
+      badgeBg = AppColors.errorLight;
       badgeFg = Colors.red.shade800;
     }
 
@@ -578,7 +578,7 @@ class _AssistantDonationsPageState
       elevation: 1,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: AppColors.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -629,17 +629,17 @@ class _AssistantDonationsPageState
             const SizedBox(height: 4),
             Text(
               'Waktu: ${DateFormatter.format(d.createdAt)}',
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
             ),
             if (d.donorPhone != null && d.donorPhone!.isNotEmpty)
               Text(
                 'Kontak: ${d.donorPhone}',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
               ),
             if (d.donorEmail != null && d.donorEmail!.isNotEmpty)
               Text(
                 'Email: ${d.donorEmail}',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
               ),
             if (d.paymentChannel != null || d.donationNumber != null) ...[
               const SizedBox(height: 8),
@@ -673,14 +673,14 @@ class _AssistantDonationsPageState
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
+                        color: AppColors.surfaceMuted,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         d.donationNumber!,
                         style: TextStyle(
                           fontSize: 11,
-                          color: Colors.grey.shade700,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ),
@@ -695,7 +695,7 @@ class _AssistantDonationsPageState
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
+                  color: AppColors.primaryLight,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Colors.orange.shade200),
                 ),
@@ -750,7 +750,7 @@ class _AssistantDonationsPageState
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.green.shade50,
+                  color: AppColors.successLight,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Colors.green.shade200),
                 ),
