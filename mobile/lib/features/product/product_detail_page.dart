@@ -220,6 +220,9 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                           height: 290,
                           width: double.infinity,
                           fit: BoxFit.cover,
+                          cacheWidth: 1080,
+                          gaplessPlayback: true,
+                          filterQuality: FilterQuality.low,
                           errorBuilder: (context, error, stackTrace) {
                             return Container(
                               height: 240,
@@ -477,6 +480,9 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                                 child: Image.network(
                                   image.imageUrl,
                                   fit: BoxFit.cover,
+                                  cacheWidth: 240,
+                                  gaplessPlayback: true,
+                                  filterQuality: FilterQuality.low,
                                   errorBuilder: (context, error, stackTrace) {
                                     return Container(
                                       color: Colors.grey.shade200,

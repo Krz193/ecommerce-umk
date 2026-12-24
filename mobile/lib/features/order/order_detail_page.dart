@@ -795,6 +795,9 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage>
                               height: 160,
                               width: double.infinity,
                               fit: BoxFit.cover,
+                              cacheWidth: 720,
+                              gaplessPlayback: true,
+                              filterQuality: FilterQuality.low,
                             ),
                           ),
                         if (item.productThumbnail != null)

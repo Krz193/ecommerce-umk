@@ -333,6 +333,9 @@ class _TrainingListPageState extends ConsumerState<TrainingListPage> {
                                 width: 88,
                                 height: 64,
                                 fit: BoxFit.cover,
+                                cacheWidth: 264,
+                                gaplessPlayback: true,
+                                filterQuality: FilterQuality.low,
                                 errorBuilder: (_, _, _) => Container(
                                   width: 88,
                                   height: 64,

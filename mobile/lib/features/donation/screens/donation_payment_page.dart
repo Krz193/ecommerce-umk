@@ -1155,6 +1155,8 @@ class _DonationPaymentPageState extends ConsumerState<DonationPaymentPage> {
                         width: 220,
                         height: 220,
                         fit: BoxFit.contain,
+                        cacheWidth: 660,
+                        gaplessPlayback: true,
                         errorBuilder: (_, _, _) => const SizedBox(
                           height: 120,
                           child: Center(

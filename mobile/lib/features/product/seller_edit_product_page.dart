@@ -1261,6 +1261,9 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
                     image.imageUrl,
                     height: 180,
                     fit: BoxFit.cover,
+                    cacheWidth: 720,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.low,
                     errorBuilder: (context, error, stackTrace) {
                       return Container(
                         height: 180,

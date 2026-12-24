@@ -412,6 +412,9 @@ class _CartPageState extends ConsumerState<CartPage> {
                       width: 78,
                       height: 78,
                       fit: BoxFit.cover,
+                      cacheWidth: 240,
+                      gaplessPlayback: true,
+                      filterQuality: FilterQuality.low,
                       errorBuilder: (context, error, stackTrace) {
                         return Container(
                           width: 78,

@@ -587,6 +587,9 @@ class SellerStoreReportsPage extends ConsumerWidget {
                                       width: 56,
                                       height: 56,
                                       fit: BoxFit.cover,
+                                      cacheWidth: 180,
+                                      gaplessPlayback: true,
+                                      filterQuality: FilterQuality.low,
                                       errorBuilder: (_, _, _) => Container(
                                         width: 56,
                                         height: 56,

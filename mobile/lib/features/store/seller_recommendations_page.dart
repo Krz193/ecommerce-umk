@@ -598,6 +598,9 @@ class _SellerRecommendationsPageState
                     ? Image.network(
                         item['thumbnail_url'],
                         fit: BoxFit.cover,
+                        cacheWidth: 160,
+                        gaplessPlayback: true,
+                        filterQuality: FilterQuality.low,
                             errorBuilder: (context, error, stackTrace) => const Icon(Icons.image),
                       )
                     : const Icon(Icons.image, color: Colors.grey),
