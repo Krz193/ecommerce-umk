@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -243,17 +244,19 @@ class _SellerOnboardingPageState extends ConsumerState<SellerOnboardingPage> {
             return const Center(child: CircularProgressIndicator());
           }
 
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+          return Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
 
-              child: Form(
-                key: formKey,
+                  child: Form(
+                    key: formKey,
 
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
 
-                  children: [
+                      children: [
                     TextFormField(
                       controller: nameController,
                       decoration: const InputDecoration(
@@ -434,20 +437,19 @@ class _SellerOnboardingPageState extends ConsumerState<SellerOnboardingPage> {
                       const SizedBox(height: 16),
                     ],
 
-                    ElevatedButton(
-                      onPressed: isLoading ? null : submit,
-                      child: isLoading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(),
-                            )
-                          : const Text('Buka Toko'),
-                    ),
+                    const SizedBox(height: 16),
                   ],
                 ),
               ),
             ),
+          ),
+              StickyPillButton(
+                label: 'Buka Toko',
+                isLoading: isLoading,
+                compactIcon: Icons.arrow_forward_rounded,
+                onPressed: isLoading ? null : submit,
+              ),
+            ],
           );
         },
         error: (error, stackTrace) {

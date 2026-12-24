@@ -177,6 +177,9 @@ class _SellerProductsPageState extends ConsumerState<SellerProductsPage> {
                       width: 72,
                       height: 72,
                       fit: BoxFit.cover,
+                      cacheWidth: 240,
+                      gaplessPlayback: true,
+                      filterQuality: FilterQuality.low,
                       errorBuilder: (context, error, stackTrace) {
                         return Container(
                           width: 72,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:mobile/core/utils/currency_formatter.dart';
 import 'package:mobile/features/store/models/store_model.dart';
 import 'package:mobile/features/store/providers/store_provider.dart';
@@ -430,7 +431,7 @@ class _SellerLocalShippingPageState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pengiriman Lokal Toko UMKM'),
+        title: const Text('Pengiriman Lokal'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -442,9 +443,12 @@ class _SellerLocalShippingPageState
           ? const Center(child: CircularProgressIndicator())
           : store == null
           ? Center(child: Text(_errorMessage ?? 'Toko tidak ditemukan'))
-          : ListView(
-              padding: const EdgeInsets.all(16),
+          : Column(
               children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    children: [
                 _buildGpsReadinessBanner(store),
                 const SizedBox(height: 16),
                 _buildServiceCard(
@@ -485,36 +489,18 @@ class _SellerLocalShippingPageState
                   defaultNewPrice: 12000,
                 ),
                 const SizedBox(height: 20),
-                SizedBox(
-                  height: 48,
-                  child: ElevatedButton.icon(
-                    onPressed: _isSaving ? null : _saveSettings,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: _isSaving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.save_outlined),
-                    label: const Text(
-                      'Simpan Tarif Pengiriman Lokal',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
                 _buildStoreCouriersSection(),
-                const SizedBox(height: 32),
+                const SizedBox(height: 16),
+              ],
+            ),
+                ),
+                StickyPillButton(
+                  label: 'Simpan Tarif Pengiriman',
+                  backgroundColor: AppColors.primary,
+                  isLoading: _isSaving,
+                  compactIcon: Icons.check_rounded,
+                  onPressed: _isSaving ? null : _saveSettings,
+                ),
               ],
             ),
     );

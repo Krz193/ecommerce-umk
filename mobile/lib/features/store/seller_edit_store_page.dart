@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:mobile/core/widgets/map_point_picker_field.dart';
 import 'package:mobile/features/address/providers/address_provider.dart';
 import 'package:mobile/features/address/widgets/biteship_area_picker_sheet.dart';
@@ -183,14 +184,17 @@ class _SellerEditStorePageState extends ConsumerState<SellerEditStorePage> {
         cityController.text.isNotEmpty || provinceController.text.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit Profil & Lokasi Toko UMK')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+      appBar: AppBar(title: const Text('Edit Toko UMK')),
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
               TextFormField(
                 controller: nameController,
                 decoration: const InputDecoration(
@@ -350,34 +354,20 @@ class _SellerEditStorePageState extends ConsumerState<SellerEditStorePage> {
                   alignLabelWithHint: true,
                 ),
               ),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: isSaving ? null : saveStoreProfile,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  backgroundColor: AppColors.primary,
-                ),
-                child: isSaving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Text(
-                        'Simpan Perubahan Toko',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-              ),
+              const SizedBox(height: 16),
             ],
           ),
         ),
+      ),
+      ),
+          StickyPillButton(
+            label: 'Simpan Perubahan Toko',
+            backgroundColor: AppColors.primary,
+            isLoading: isSaving,
+            compactIcon: Icons.check_rounded,
+            onPressed: isSaving ? null : saveStoreProfile,
+          ),
+        ],
       ),
     );
   }

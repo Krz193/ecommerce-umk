@@ -80,12 +80,55 @@ class SellerStoreDashboardPage extends ConsumerWidget {
             },
 
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
 
               children: [
                 _buildStoreSummary(store, ref),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
+
+                // Dual Quick Actions (Ronas IT Seller Mobile pattern)
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.ctaDark,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 46),
+                        ),
+                        onPressed: () => context.push('/seller/products'),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Produk'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: AppColors.primaryLight,
+                          foregroundColor: AppColors.primaryHover,
+                          side: BorderSide(
+                            color: AppColors.primary.withValues(alpha: 0.3),
+                          ),
+                          minimumSize: const Size(0, 46),
+                        ),
+                        onPressed: () => context.push(
+                          '/seller/flash-sales?storeId=${store.id}',
+                        ),
+                        icon: const Icon(Icons.bolt_rounded, size: 18),
+                        label: const Text('Flash Sale'),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 18),
 
                 _buildActionTile(
                   icon: Icons.inventory_2_outlined,
@@ -1549,18 +1592,23 @@ Widget _buildStoreSummary(StoreModel store, WidgetRef ref) {
 
 Widget _buildStatusBadge(String status) {
   final isActive = status == 'active';
-  final color = isActive ? Colors.green : Colors.orange;
+  final color = isActive ? AppColors.success : AppColors.primaryHover;
+  final bgColor = isActive ? AppColors.successLight : AppColors.primaryLight;
   final label = isActive ? 'Toko Aktif' : 'Menunggu / Draf';
 
   return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.12),
+      color: bgColor,
       borderRadius: BorderRadius.circular(999),
     ),
     child: Text(
       label,
-      style: TextStyle(color: color, fontWeight: FontWeight.bold),
+      style: TextStyle(
+        fontSize: 11,
+        color: color,
+        fontWeight: FontWeight.bold,
+      ),
     ),
   );
 }
@@ -1572,41 +1620,54 @@ Widget _buildActionTile({
   VoidCallback? onTap,
 }) {
   return InkWell(
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(20),
     onTap: onTap,
-
     child: Container(
-      padding: const EdgeInsets.all(16),
-
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
       ),
-
       child: Row(
         children: [
-          Icon(icon),
-
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, size: 20, color: AppColors.primaryHover),
+          ),
           const SizedBox(width: 12),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-
-                const SizedBox(height: 4),
-
-                Text(subtitle),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
               ],
             ),
           ),
-
-          const Icon(Icons.chevron_right),
+          const Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.textMuted,
+          ),
         ],
       ),
     ),

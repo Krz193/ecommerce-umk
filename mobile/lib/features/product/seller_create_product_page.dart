@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -197,17 +198,19 @@ class _SellerCreateProductPageState
     return Scaffold(
       appBar: AppBar(title: const Text('Tambah Produk Baru')),
 
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
 
-          child: Form(
-            key: formKey,
+              child: Form(
+                key: formKey,
 
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
 
-              children: [
+                  children: [
                 TextFormField(
                   controller: nameController,
                   decoration: const InputDecoration(
@@ -387,20 +390,19 @@ class _SellerCreateProductPageState
                   const SizedBox(height: 16),
                 ],
 
-                ElevatedButton(
-                  onPressed: isLoading ? null : submit,
-                  child: isLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(),
-                        )
-                      : const Text('Simpan Draf & Lanjut ke Foto'),
-                ),
+                const SizedBox(height: 16),
               ],
             ),
           ),
         ),
+      ),
+          StickyPillButton(
+            label: 'Simpan Draf & Lanjut ke Foto',
+            isLoading: isLoading,
+            compactIcon: Icons.arrow_forward_rounded,
+            onPressed: isLoading ? null : submit,
+          ),
+        ],
       ),
     );
   }

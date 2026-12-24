@@ -408,7 +408,7 @@ class _SellerVoucherListPageState extends ConsumerState<SellerVoucherListPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Voucher Toko & Harga Khusus'),
+        title: const Text('Voucher Toko'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),

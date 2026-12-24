@@ -36,7 +36,12 @@ class StorePublicPage extends ConsumerWidget {
           ref.invalidate(publicStoreProductsProvider(storeId));
         },
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             storeAsync.when(
               data: (store) => buildStoreHeader(context, ref, store),
@@ -76,9 +81,10 @@ class StorePublicPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
-                      height: 220,
+                      height: 232,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
+                        addRepaintBoundaries: true,
                         itemCount: recommendedItems.length,
                         separatorBuilder: (context, _) => const SizedBox(width: 12),
                         itemBuilder: (context, index) {
@@ -93,14 +99,14 @@ class StorePublicPage extends ConsumerWidget {
                             child: Container(
                               width: 150,
                               decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.amber.shade300, width: 1.2),
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: AppColors.border),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withAlpha(10),
-                                    blurRadius: 6,
-                                    offset: const Offset(0, 2),
+                                    color: Colors.black.withValues(alpha: 0.04),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
                                   ),
                                 ],
                               ),
@@ -110,34 +116,40 @@ class StorePublicPage extends ConsumerWidget {
                                   Stack(
                                     children: [
                                       ClipRRect(
-                                        borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
+                                        borderRadius: const BorderRadius.vertical(
+                                          top: Radius.circular(17),
+                                        ),
                                         child: Container(
-                                          height: 110,
+                                          height: 112,
                                           width: double.infinity,
-                                          color: Colors.grey.shade100,
+                                          color: AppColors.surfaceMuted,
                                           child: (thumb != null && thumb.isNotEmpty)
                                               ? Image.network(
                                                   thumb,
                                                   fit: BoxFit.cover,
-                                                  errorBuilder: (context, error, stackTrace) => const Icon(Icons.image),
+                                                  cacheWidth: 360,
+                                                  gaplessPlayback: true,
+                                                  filterQuality: FilterQuality.low,
+                                                  errorBuilder: (context, error, stackTrace) =>
+                                                      const Icon(Icons.image_outlined, color: AppColors.textMuted),
                                                 )
-                                              : const Icon(Icons.image, color: Colors.grey),
+                                              : const Icon(Icons.image_outlined, color: AppColors.textMuted),
                                         ),
                                       ),
                                       Positioned(
-                                        top: 6,
-                                        left: 6,
+                                        top: 8,
+                                        left: 8,
                                         child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                           decoration: BoxDecoration(
-                                            color: Colors.amber.shade700,
-                                            borderRadius: BorderRadius.circular(4),
+                                            color: AppColors.surface.withValues(alpha: 0.94),
+                                            borderRadius: BorderRadius.circular(999),
                                           ),
                                           child: Text(
                                             badge,
                                             style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 9,
+                                              color: AppColors.primaryHover,
+                                              fontSize: 10,
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
@@ -146,7 +158,7 @@ class StorePublicPage extends ConsumerWidget {
                                     ],
                                   ),
                                   Padding(
-                                    padding: const EdgeInsets.all(8.0),
+                                    padding: const EdgeInsets.all(10),
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
@@ -155,6 +167,7 @@ class StorePublicPage extends ConsumerWidget {
                                           style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 13,
+                                            color: AppColors.textPrimary,
                                           ),
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
@@ -162,10 +175,10 @@ class StorePublicPage extends ConsumerWidget {
                                         const SizedBox(height: 4),
                                         Text(
                                           CurrencyFormatter.format(price),
-                                          style: TextStyle(
-                                            color: Colors.green.shade800,
+                                          style: const TextStyle(
+                                            color: AppColors.primaryHover,
                                             fontWeight: FontWeight.bold,
-                                            fontSize: 12,
+                                            fontSize: 13,
                                           ),
                                         ),
                                       ],
@@ -206,13 +219,15 @@ class StorePublicPage extends ConsumerWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
-                    childAspectRatio: 0.68,
+                    childAspectRatio: 0.62,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                   ),
                   itemCount: products.length,
                   itemBuilder: (context, index) {
-                    return buildProductCard(context, products[index]);
+                    return RepaintBoundary(
+                      child: buildProductCard(context, products[index]),
+                    );
                   },
                 );
               },
@@ -230,59 +245,173 @@ class StorePublicPage extends ConsumerWidget {
     WidgetRef ref,
     StoreModel store,
   ) {
+    final initial = store.name.isNotEmpty
+        ? store.name.substring(0, 1).toUpperCase()
+        : 'T';
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            store.name,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-          ),
-          if (store.description?.isNotEmpty == true) ...[
-            const SizedBox(height: 8),
-            Text(store.description!),
-          ],
-          if (store.phone?.isNotEmpty == true) ...[
-            const SizedBox(height: 8),
-            Text('Telepon: ${store.phone}'),
-          ],
-          if (store.address?.isNotEmpty == true) ...[
-            const SizedBox(height: 8),
-            Text('Alamat: ${store.address}'),
-          ],
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ElevatedButton.icon(
-                onPressed: () {
-                  context.push(
-                    buildInternalDonationRoute(
-                      storeId: store.id,
-                      storeName: store.name,
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.volunteer_activism, size: 16),
-                label: const Text('Donasi ke Toko UMK'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.teal.shade700,
-                  foregroundColor: Colors.white,
+          Container(
+            height: 74,
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFF7C2D12), Color(0xFFEA580C), Color(0xFFFB923C)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            padding: const EdgeInsets.all(14),
+            alignment: Alignment.topRight,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: const Text(
+                'Toko UMK Lokal',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              OutlinedButton.icon(
-                onPressed: () => context.push('/donations'),
-                icon: const Icon(Icons.history, size: 16),
-                label: const Text('Donasi Saya'),
-              ),
-            ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        initial,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryHover,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            store.name,
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          if (store.address?.isNotEmpty == true)
+                            Text(
+                              store.address!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (store.description?.isNotEmpty == true) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    store.description!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+                if (store.phone?.isNotEmpty == true) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.phone_outlined,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        store.phone!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        context.push(
+                          buildInternalDonationRoute(
+                            storeId: store.id,
+                            storeName: store.name,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.volunteer_activism_outlined, size: 16),
+                      label: const Text('Dukung Toko UMK'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.ctaDark,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 42),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => context.push('/donations'),
+                      icon: const Icon(Icons.history_rounded, size: 16),
+                      label: const Text('Donasi Saya'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 42),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -297,13 +426,13 @@ class StorePublicPage extends ConsumerWidget {
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.grey.shade200),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.border),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
@@ -315,7 +444,7 @@ class StorePublicPage extends ConsumerWidget {
                 children: [
                   ClipRRect(
                     borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(16),
+                      top: Radius.circular(19),
                     ),
                     child: product.thumbnailUrl != null
                         ? Image.network(
@@ -323,9 +452,12 @@ class StorePublicPage extends ConsumerWidget {
                             width: double.infinity,
                             height: double.infinity,
                             fit: BoxFit.cover,
+                            cacheWidth: 420,
+                            gaplessPlayback: true,
+                            filterQuality: FilterQuality.low,
                             errorBuilder: (context, error, stackTrace) {
                               return Container(
-                                color: Colors.grey.shade100,
+                                color: AppColors.surfaceMuted,
                                 alignment: Alignment.center,
                                 child: const Icon(
                                   Icons.image_outlined,
@@ -336,7 +468,7 @@ class StorePublicPage extends ConsumerWidget {
                             },
                           )
                         : Container(
-                            color: Colors.grey.shade100,
+                            color: AppColors.surfaceMuted,
                             alignment: Alignment.center,
                             child: const Icon(
                               Icons.image_outlined,
@@ -351,12 +483,12 @@ class StorePublicPage extends ConsumerWidget {
                       left: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
+                          horizontal: 8,
+                          vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.red.shade600,
-                          borderRadius: BorderRadius.circular(8),
+                          color: AppColors.ctaDark,
+                          borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           product.effectiveDiscountPercent > 0

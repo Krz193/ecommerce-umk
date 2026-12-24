@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:mobile/core/utils/currency_formatter.dart';
 import 'package:mobile/core/utils/error_formatter.dart';
 import 'package:mobile/features/assistant/models/store_content_model.dart';
@@ -211,13 +212,16 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
           isEditing ? 'Edit Konten' : 'Catat Konten',
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -498,31 +502,19 @@ class _StoreContentFormPageState extends ConsumerState<StoreContentFormPage> {
                 ],
               ),
 
-              const SizedBox(height: 24),
-
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _submitForm,
-                  child: _isLoading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(
-                          isEditing ? 'Simpan Perubahan' : 'Simpan Konten',
-                          style: const TextStyle(fontSize: 16),
-                        ),
-                ),
-              ),
+              const SizedBox(height: 16),
             ],
           ),
         ),
+      ),
+      ),
+          StickyPillButton(
+            label: isEditing ? 'Simpan Perubahan' : 'Simpan Konten',
+            isLoading: _isLoading,
+            compactIcon: Icons.check_rounded,
+            onPressed: _isLoading ? null : _submitForm,
+          ),
+        ],
       ),
     );
   }

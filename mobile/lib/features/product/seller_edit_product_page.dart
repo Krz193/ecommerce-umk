@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:mobile/core/utils/date_formatter.dart';
 import 'package:mobile/core/utils/error_formatter.dart';
+import 'package:mobile/core/widgets/sticky_pill_button.dart';
 import 'package:mobile/features/product/models/category_model.dart';
 import 'package:mobile/features/product/models/product_model.dart';
 import 'package:mobile/features/product/models/stock_movement_model.dart';
@@ -818,17 +819,19 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
   Widget buildForm(ProductModel product) {
     final categoriesAsync = ref.watch(categoriesProvider);
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
 
-        child: Form(
-          key: formKey,
+            child: Form(
+              key: formKey,
 
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
 
-            children: [
+                children: [
               TextFormField(
                 controller: nameController,
                 decoration: const InputDecoration(
@@ -1095,19 +1098,6 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
                 const SizedBox(height: 16),
               ],
 
-              ElevatedButton(
-                onPressed: isSaving ? null : () => saveProduct(product),
-                child: isSaving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(),
-                      )
-                    : const Text('Simpan Perubahan Produk'),
-              ),
-
-              const SizedBox(height: 12),
-
               OutlinedButton(
                 onPressed: isUpdatingStatus
                     ? null
@@ -1124,10 +1114,19 @@ class _SellerEditProductPageState extends ConsumerState<SellerEditProductPage> {
                             : 'Tayangkan Produk Sekarang',
                       ),
               ),
+              const SizedBox(height: 16),
             ],
           ),
         ),
       ),
+        ),
+        StickyPillButton(
+          label: 'Simpan Perubahan Produk',
+          isLoading: isSaving,
+          compactIcon: Icons.check_rounded,
+          onPressed: isSaving ? null : () => saveProduct(product),
+        ),
+      ],
     );
   }
 
